@@ -1,54 +1,130 @@
-import React from 'react';
-import { useRouter } from 'expo-router';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, Alert } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 
-const LoginScreen = () => {
-  const router = useRouter();
+const AuthScreen = () => {
+  const [isLogin, setIsLogin] = useState(true);
+  const [usePhone, setUsePhone] = useState(false);
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
+  const handleAuth = () => {
+    if (isLogin) {
+      if (!email || !password) {
+        Alert.alert('Error', 'Completa todos los campos');
+        return;
+      }
+      Alert.alert('Inicio de sesión', `Bienvenido, ${email}`);
+    } else {
+      if ((!email && !phone) || !password || !confirmPassword) {
+        Alert.alert('Error', 'Completa todos los campos');
+        return;
+      }
+      if (password !== confirmPassword) {
+        Alert.alert('Error', 'Las contraseñas no coinciden');
+        return;
+      }
+      Alert.alert('Registro Exitoso', 'Bienvenido a PupTrack');
+    }
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       <Text style={styles.title}>PupTrack</Text>
 
+      {/* Toggle Login / Register */}
+      <View style={styles.tabContainer}>
+        <TouchableOpacity
+          onPress={() => setIsLogin(true)}
+          style={[styles.tabButton, isLogin && styles.tabActive]}
+        >
+          <Text style={isLogin ? styles.tabTextActive : styles.tabTextInactive}>Iniciar sesión</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => setIsLogin(false)}
+          style={[styles.tabButton, !isLogin && styles.tabActive]}
+        >
+          <Text style={!isLogin ? styles.tabTextActive : styles.tabTextInactive}>Registrarse</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Toggle Email / Phone */}
+      <View style={styles.toggleRow}>
+        <TouchableOpacity onPress={() => setUsePhone(false)} style={[styles.toggleOption, !usePhone && styles.activeOption]}>
+          <Text style={!usePhone ? styles.activeText : styles.inactiveText}>E-mail</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={() => setUsePhone(true)} style={[styles.toggleOption, usePhone && styles.activeOption]}>
+          <Text style={usePhone ? styles.activeText : styles.inactiveText}>Numero de Telefono</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Email or Phone Field */}
       <TextInput
-        placeholder="E-mail"
+        placeholder={usePhone ? 'Número de Teléfono' : 'E-mail'}
         placeholderTextColor="#999"
+        keyboardType={usePhone ? 'phone-pad' : 'email-address'}
         style={styles.input}
-        keyboardType="email-address"
+        value={usePhone ? phone : email}
+        onChangeText={usePhone ? setPhone : setEmail}
       />
 
+      {/* Password */}
       <View style={styles.passwordContainer}>
         <TextInput
           placeholder="Contraseña"
           placeholderTextColor="#999"
-          secureTextEntry
+          secureTextEntry={!showPassword}
           style={styles.inputPassword}
+          value={password}
+          onChangeText={setPassword}
         />
-        <MaterialIcons name="visibility-off" size={20} color="#999" />
+        <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
+          <MaterialIcons name={showPassword ? 'visibility' : 'visibility-off'} size={20} color="#999" />
+        </TouchableOpacity>
       </View>
 
-      <TouchableOpacity>
-        <Text style={styles.forgotPassword}>¿Haz olvidado tu contraseña?</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity style={styles.button}>
-        <Text style={styles.buttonText}>Iniciar Sesion</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity style={styles.googleButton}>
-        <Text style={styles.googleText}>G</Text>
-      </TouchableOpacity>
-
-      <View style={styles.registerContainer}>
-        <Text style={styles.registerText}>¿No tienes una cuenta?</Text>
-        <TouchableOpacity onPress={() => router.push('/register')}>
-          <Text style={styles.registerLink}> Registrate</Text>
+      <View style={styles.passwordContainer}>
+        <TextInput
+          placeholder="Confirmar contraseña"
+          placeholderTextColor="#999"
+          secureTextEntry={!showConfirmPassword}
+          style={styles.inputPassword}
+          value={confirmPassword}
+          onChangeText={setConfirmPassword}
+        />
+        <TouchableOpacity onPress={() => setShowConfirmPassword(!showConfirmPassword)}>
+          <MaterialIcons name={showConfirmPassword ? 'visibility' : 'visibility-off'} size={20} color="#999" />
         </TouchableOpacity>
+      </View>
+
+      {/* Forgot Password (only on Login) */}
+      {isLogin && (
+        <TouchableOpacity>
+          <Text style={styles.forgotPassword}>¿Has olvidado tu contraseña?</Text>
+        </TouchableOpacity>
+      )}
+
+      {/* Action Button */}
+      <TouchableOpacity style={styles.button} onPress={handleAuth}>
+        <Text style={styles.buttonText}>{isLogin ? 'Iniciar sesión' : 'Registrarse'}</Text>
+      </TouchableOpacity>
+
+      <Text style={styles.orText}>o {isLogin ? 'iniciar sesión' : 'registrarse'} con...</Text>
+
+      {/* Social Login */}
+      <View style={styles.socialRow}>
+        <TouchableOpacity style={styles.socialButton}><Text style={styles.googleText}>G</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.socialButton}><Text style={styles.googleText}></Text></TouchableOpacity>
       </View>
     </SafeAreaView>
   );
 };
 
-export default LoginScreen;
+export default AuthScreen;
 
 const styles = StyleSheet.create({
   container: {
@@ -61,6 +137,50 @@ const styles = StyleSheet.create({
     fontSize: 42,
     fontWeight: 'bold',
     marginBottom: 40,
+    textAlign: 'center',
+  },
+  tabContainer: {
+    flexDirection: 'row',
+    borderRadius: 25,
+    overflow: 'hidden',
+    backgroundColor: '#eee',
+    marginBottom: 20,
+    alignSelf: 'center',
+  },
+  tabButton: {
+    paddingVertical: 10,
+    paddingHorizontal: 30,
+  },
+  tabActive: {
+    backgroundColor: '#fff',
+  },
+  tabTextActive: {
+    fontWeight: 'bold',
+    color: '#000',
+  },
+  tabTextInactive: {
+    color: '#aaa',
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    marginBottom: 20,
+  },
+  toggleOption: {
+    paddingVertical: 10,
+    paddingHorizontal: 15,
+    borderBottomWidth: 2,
+    borderColor: 'transparent',
+  },
+  activeOption: {
+    borderColor: '#8A2BE2',
+  },
+  activeText: {
+    color: '#8A2BE2',
+    fontWeight: 'bold',
+  },
+  inactiveText: {
+    color: '#aaa',
   },
   input: {
     borderBottomWidth: 1,
@@ -74,7 +194,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderBottomWidth: 1,
     borderBottomColor: '#ccc',
-    marginBottom: 10,
+    marginBottom: 20,
     justifyContent: 'space-between',
   },
   inputPassword: {
@@ -86,46 +206,42 @@ const styles = StyleSheet.create({
     color: '#4F90F7',
     textAlign: 'right',
     marginBottom: 30,
-    marginTop: 10,
   },
   button: {
     backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: '#000',
+    borderColor: '#8A2BE2',
     paddingVertical: 12,
     borderRadius: 30,
-    marginBottom: 30,
     alignItems: 'center',
+    marginBottom: 20,
   },
   buttonText: {
-    color: '#000',
+    color: '#8A2BE2',
     fontSize: 16,
     fontWeight: '500',
   },
-  googleButton: {
-    backgroundColor: '#FFF',
+  orText: {
+    textAlign: 'center',
+    color: '#666',
+    marginBottom: 10,
+  },
+  socialRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 15,
+  },
+  socialButton: {
+    backgroundColor: '#fff',
     width: 50,
     height: 50,
     borderRadius: 25,
-    alignSelf: 'center',
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 2,
-    marginBottom: 40,
   },
   googleText: {
     fontSize: 24,
     fontWeight: 'bold',
-  },
-  registerContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-  },
-  registerText: {
-    color: '#333',
-  },
-  registerLink: {
-    color: '#4F90F7',
-    fontWeight: '500',
   },
 });
