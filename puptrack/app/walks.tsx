@@ -1,15 +1,18 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
+import NavBar from './Navbar';
 
-const PageC = () => {
+
+const walks = () => {
     return (
         <View style={styles.container}>
             <Text>Esta es la página C</Text>
+            <NavBar />
         </View>
     );
 };
 
-export default PageC;
+export default walks;
 
 const styles = StyleSheet.create({
     container: {

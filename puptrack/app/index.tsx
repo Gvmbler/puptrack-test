@@ -45,7 +45,7 @@ const AuthScreen = () => {
           const data = await response.json();
           if (response.ok) {
             Alert.alert('Inicio de sesión', 'Bienvenido');
-            router.push('./petregister');
+            router.push('./homepage');
             console.log(data);
           } else {
             Alert.alert('Error', data.message || 'Error desconocido');
@@ -73,7 +73,7 @@ const AuthScreen = () => {
           const data = await response.json();
           if (response.ok) {
             Alert.alert('Inicio de sesión', 'Bienvenido');
-            router.push('./petregister');
+            router.push('./homepage');
             console.log(data);
           } else {
             Alert.alert('Error', data.message || 'Error desconocido');
@@ -114,7 +114,7 @@ const AuthScreen = () => {
            const data = await response.json();
            if (response.ok) {
            Alert.alert('Registro Exitoso', 'Bienvenido a PupTrack');
-           router.push('./petregister');
+           router.push('./homepage');
            console.log(data);
            } else {
               Alert.alert('Error', data.message || data.error || 'Error desconocido');
@@ -144,7 +144,7 @@ const AuthScreen = () => {
           const data = await response.json();
           if (response.ok) {
             Alert.alert('Registro Exitoso', 'Bienvenido a PupTrack');
-            router.push('./petregister');
+            router.push('./homepage');
           } else {
             Alert.alert('Error', data.message || 'Error desconocido');
           }
@@ -249,8 +249,8 @@ const AuthScreen = () => {
 
       {/* Social Login */}
       <View style={styles.socialRow}>
-        <TouchableOpacity style={styles.socialButton}><Text style={styles.googleText}>G</Text></TouchableOpacity>
-        <TouchableOpacity style={styles.socialButton}><Text style={styles.googleText}></Text></TouchableOpacity>
+        <TouchableOpacity style={styles.socialButton}><Text style={styles.googleText} onPress={() => router.push('/homepage')}>G</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.socialButton}><Text style={styles.googleText} onPress={() => router.push('/petregister')}></Text></TouchableOpacity>
       </View>
     </SafeAreaView>
   );
