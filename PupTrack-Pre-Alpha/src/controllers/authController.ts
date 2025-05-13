@@ -41,7 +41,6 @@ const register = async (req: Request, res: Response): Promise<void> => {
         res.status(500).json({ error: err.message });
     }
 };
-
 const login = async (req: Request, res: Response): Promise<void> => {
     const { email, password } = req.body;
 
@@ -74,5 +73,28 @@ const login = async (req: Request, res: Response): Promise<void> => {
         res.status(500).json({ error: err.message });
     }
 };
+const pet = async (req: Request, res: Response): Promise<void> => {
+    const { nom, imagen, id_user } = req.body;
 
-export default { register, login };
+    try {
+        await poolConnect;
+
+        // 🔥 Convertir base64 a Buffer
+        const imagenBuffer = Buffer.from(imagen, 'base64');
+
+        await pool.request()
+            .input('nom', sql.VarChar, nom)
+            .input('imagen', sql.VarBinary, imagenBuffer) // ✅ ahora sí es un buffer
+            .input('id_user', sql.Int, id_user)
+            .query(`
+                INSERT INTO Perro (nom, imagen, id_user)
+                VALUES (@nom, @imagen, @id_user)
+            `);
+
+        res.status(201).json({ message: 'Mascota registrada' });
+    } catch (err: any) {
+        res.status(500).json({ error: err.message });
+    }
+};
+
+export default { register, login, pet };
