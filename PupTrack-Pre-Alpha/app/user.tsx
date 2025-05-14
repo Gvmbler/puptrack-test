@@ -1,220 +1,416 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
     View,
     Image,
     TouchableOpacity,
     Text,
+    Dimensions,
     StyleSheet,
+    ScrollView,
     Modal,
-    Alert,
+    Platform,
 } from 'react-native';
 import NavBar from './Navbar';
-import { Ionicons, FontAwesome } from '@expo/vector-icons';
-import { MaterialCommunityIcons, FontAwesome5, MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { report } from 'process';
 import * as ImagePicker from 'expo-image-picker';
-import { GestureDetector, Gesture, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, {
+    useSharedValue,
+    useAnimatedStyle,
+    withTiming
+} from 'react-native-reanimated';
 
-import { LongPressGesture } from 'react-native-gesture-handler';
-
-
-const pets = [
-    {
-        id: '1',
-        name: 'Backy Fernandez',
-        gender: 'Macho',
-        age: '10 años',
-        breed: 'Beagle',
-        conditions: ['Displasia de retina', 'Otitis'],
-        phones: ['11 4624 0659', '11 9060 3454'],
-        image: 'https://placedog.net/300/300?id=1',
-        color: '#a259ff'
-    }
-];
-
+const { width } = Dimensions.get('window');
 const defaultImage = 'https://static.vecteezy.com/system/resources/previews/013/360/247/non_2x/default-avatar-photo-icon-social-media-profile-sign-symbol-vector.jpg';
+
 const User = () => {
     const router = useRouter();
-
     const [profileImage, setProfileImage] = useState<string | null>(null);
     const [modalVisible, setModalVisible] = useState(false);
     const [imageModalVisible, setImageModalVisible] = useState(false);
     const [selectedImage, setSelectedImage] = useState<string | null>(null);
 
-    let openImagePickerAsync = async () => {
-        let permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    // Animation values
+    const opacity = useSharedValue(0);
+    const scale = useSharedValue(0.8);
+
+
+    const handleLongPress = useCallback(() => {
+        setImageModalVisible(true);
+
+        setTimeout(() => {
+            opacity.value = withTiming(1, { duration: 300 });
+            scale.value = withTiming(1, { duration: 300 });
+        }, 50);
+    }, []);
+
+    const closeFullscreenModal = useCallback(() => {
+        opacity.value = withTiming(0, { duration: 200 });
+        scale.value = withTiming(0.8, { duration: 200 });
+
+        setTimeout(() => {
+            setImageModalVisible(false);
+        }, 250);
+    }, []);
+
+    // Image picker function
+    const openImagePickerAsync = async () => {
+        const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
 
         if (permissionResult.granted === false) {
             alert("Permission to access camera roll is required!");
             return;
         }
-        const pickerResult = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ['images'],
-            allowsEditing: false, 
-            quality: 1,
-        });
-        if (!pickerResult.canceled) {
-            setSelectedImage(pickerResult.assets[0].uri); 
-        }
 
-    }
+        try {
+            const pickerResult = await ImagePicker.launchImageLibraryAsync({
+                mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                allowsEditing: true,
+                aspect: [1, 1],
+                quality: 0.8, // lower quality to avoid memory issues
+            });
+
+            if (!pickerResult.canceled && pickerResult.assets && pickerResult.assets.length > 0) {
+                setSelectedImage(pickerResult.assets[0].uri);
+            }
+        } catch (error) {
+            console.log('Error picking image:', error);
+        }
+    };
+
     const deleteImage = () => {
         setProfileImage(null);
         setModalVisible(false);
     };
 
-    const longPressGesture = Gesture.LongPress()
-        .minDuration(300)
-        .onStart(() => {
-            setImageModalVisible(true);
-        });
+    const confirmImage = () => {
+        if (selectedImage) {
+            setProfileImage(selectedImage);
+            setSelectedImage(null);
+            setModalVisible(false);
+        }
+    };
 
+    const animatedModalStyle = useAnimatedStyle(() => ({
+        opacity: opacity.value,
+    }));
 
+    const animatedImageStyle = useAnimatedStyle(() => ({
+        transform: [{ scale: scale.value }],
+    }));
 
     return (
-        <View style={styles.container}>
-            <GestureDetector gesture={longPressGesture}>
-                <TouchableOpacity onPress={() => setModalVisible(true)} activeOpacity={0.8}>
-                    <Image
-                        source={{ uri: profileImage || defaultImage }}
-                        style={styles.profileImage}
-                    />
-                </TouchableOpacity>
-            </GestureDetector>
-            <Modal visible={modalVisible} transparent animationType="slide">
+        <GestureHandlerRootView style={styles.container}>
+            <ScrollView contentContainerStyle={styles.scrollContainer}>
+                <View style={styles.topContainer}>
+                    <TouchableOpacity
+                        onPress={() => setModalVisible(true)}
+                        onLongPress={handleLongPress}
+                        delayLongPress={300}
+                        activeOpacity={0.8}
+                        style={styles.profileImageContainer}
+                    >
+                        <Image
+                            source={{ uri: profileImage || defaultImage }}
+                            style={styles.profileImage}
+                        />
+                    </TouchableOpacity>
+
+                    <View style={styles.userInfo}>
+                        <Text style={styles.userName}>Luca F</Text>
+                        <Text style={styles.petCount}>3 mascotas</Text>
+
+                        <TouchableOpacity style={styles.addButton} onPress={() => router.push('/petregister')}>
+                            <Text style={styles.addButtonText}>Enviar mensaje</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+
+                <Text style={styles.sectionTitle}>Mascotas perdidas</Text>
+
+                <Text style={styles.sectionTitle}>Reportes de avistajes</Text>
+                <View style={styles.reportsContainer}>
+                    {['https://i.pinimg.com/236x/2d/18/08/2d180832f944fda3719a4bd5a506368d.jpg', 'https://preview.redd.it/happy-7th-birthday-to-the-floofiest-puptan-kim-yeontan-what-v0-67y1roafeand1.jpg?width=640&crop=smart&auto=webp&s=6c66a94d52c901942b00ceea121d07939ba3d12f', 'https://i0.wp.com/imgpetlife.s3.amazonaws.com/u/fotografias/m/2023/11/13/f768x1-8701_8828_169.jpg?w=1200&ssl=1'].map((img, i) => (
+                        <Image key={i} source={{ uri: img }} style={styles.reportImage} />
+                    ))}
+                </View>
+            </ScrollView>
+
+
+            <Modal
+                visible={modalVisible}
+                transparent
+                animationType="slide"
+                onRequestClose={() => setModalVisible(false)}
+            >
                 <View style={styles.modalBackground}>
                     <View style={styles.modalContainer}>
                         <Text style={styles.modalTitle}>Cambiar foto del perfil</Text>
 
-                        {selectedImage && (
+                        {selectedImage ? (
                             <View style={styles.previewContainer}>
                                 <Image
                                     source={{ uri: selectedImage }}
                                     style={styles.previewCircle}
                                 />
-                                <TouchableOpacity
-                                    style={styles.confirmButton}
-                                    onPress={() => {
-                                        setProfileImage(selectedImage);
-                                        setSelectedImage(null);
-                                        setModalVisible(false);
-                                    }}
-                                >
-                                    <Text style={styles.confirmText}>Confirmar</Text>
-                                </TouchableOpacity>
-                            </View>
-                        )}
+                                <View style={styles.buttonRow}>
+                                    <TouchableOpacity
+                                        style={[styles.actionButton, styles.confirmButton]}
+                                        onPress={confirmImage}
+                                    >
+                                        <Text style={styles.confirmText}>Confirmar</Text>
+                                    </TouchableOpacity>
 
-                        {!selectedImage && (
+                                    <TouchableOpacity
+                                        style={[styles.actionButton, styles.cancelButton]}
+                                        onPress={() => setSelectedImage(null)}
+                                    >
+                                        <Text style={styles.cancelText}>Cancelar</Text>
+                                    </TouchableOpacity>
+                                </View>
+                            </View>
+                        ) : (
                             <>
-                                <TouchableOpacity onPress={openImagePickerAsync}>
+                                <TouchableOpacity
+                                    style={styles.optionButton}
+                                    onPress={openImagePickerAsync}
+                                >
                                     <Text style={styles.option}>Subir foto</Text>
+                                </TouchableOpacity>
+
+                                {profileImage && (
+                                    <TouchableOpacity
+                                        style={styles.optionButton}
+                                        onPress={deleteImage}
+                                    >
+                                        <Text style={[styles.option, { color: 'red' }]}>Suprimir foto actual</Text>
+                                    </TouchableOpacity>
+                                )}
+
+                                <TouchableOpacity
+                                    style={styles.optionButton}
+                                    onPress={() => setModalVisible(false)}
+                                >
+                                    <Text style={styles.option}>Cancelar</Text>
                                 </TouchableOpacity>
                             </>
                         )}
-
-                        <TouchableOpacity onPress={deleteImage}>
-                            <Text style={[styles.option, { color: 'red' }]}>Suprimir foto actual</Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity onPress={() => {
-                            setSelectedImage(null);
-                            setModalVisible(false);
-                        }}>
-                            <Text style={styles.option}>Cancelar</Text>
-                        </TouchableOpacity>
                     </View>
                 </View>
             </Modal>
+            {/* Modal de imagen pantalla completa */}
 
-            <Modal visible={imageModalVisible} transparent animationType="fade">
-                <TouchableOpacity
-                    style={styles.previewBackground}
-                    onPress={() => setImageModalVisible(false)}
-                    activeOpacity={1}
+            {Platform.OS !== 'web' && (
+                <Modal
+                    visible={imageModalVisible}
+                    transparent
+                    animationType="none"
+                    onRequestClose={closeFullscreenModal}
                 >
-                    <Image
-                        source={{ uri: profileImage || defaultImage }}
-                        style={styles.fullImage}
-                        resizeMode="contain"
-                    />
-                </TouchableOpacity>
-            </Modal>
-            <NavBar />
-        </View>
-    );
-}
+                    <TouchableOpacity
+                        activeOpacity={1}
+                        style={styles.previewBackground}
+                        onPress={closeFullscreenModal}
+                    >
+                        <Animated.View style={[styles.previewBackground, animatedModalStyle]}>
+                            <TouchableOpacity
+                                activeOpacity={1}
+                                onPress={(e) => e.stopPropagation()}
+                            >
+                                <Animated.View style={[styles.circleContainer, animatedImageStyle]}>
+                                    <View style={styles.circleImageContainer}>
+                                        <Image
+                                            source={{ uri: profileImage || defaultImage }}
+                                            style={styles.fullImage}
+                                            resizeMode="cover"
+                                        />
+                                    </View>
+                                </Animated.View>
+                            </TouchableOpacity>
+                        </Animated.View>
+                    </TouchableOpacity>
+                </Modal>
+            )}
 
-export default User;
+            <NavBar />
+        </GestureHandlerRootView>
+    );
+};
 
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        justifyContent: 'center',
+        backgroundColor: '#F8F6FC',
+        fontFamily: 'Poppins',
+      },
+      scrollContainer: {
+        flexGrow: 1,
+        paddingBottom: 80, 
+      },
+      topContainer: {
+        flexDirection: 'row',
         alignItems: 'center',
-    },
-    profileImage: {
-        width: 120,
-        height: 120,
-        borderRadius: 60,
+        paddingHorizontal: 25,
+        paddingTop: 45,
+        paddingBottom: 20,
+      },
+      profileImageContainer: {
+        width: 100,
+        height: 100,
+        borderRadius: 50,
+        borderWidth: 1,
         borderColor: '#000',
-        borderWidth: 2,
-    },
-    modalBackground: {
+        overflow: 'hidden',
+        position: 'relative',
+        marginRight: 20,
+      },
+      profileImage: {
+        width: '100%',
+        height: '100%',
+      },
+      
+      userInfo: {
+        paddingTop: 90,
+        marginRight: 20,
+        flex: 1,
+      },
+      userName: {
+        fontSize: 24,
+        fontWeight: 'bold',
+        color: '#333',
+        marginBottom: 4,
+      },
+      petCount: {
+        fontSize: 15,
+        color: '#666',
+        marginBottom: 12,
+      },
+      addButton: {
+        width: 200,
+        marginVertical: 50,
+        borderWidth: 1,
+        borderColor: '#6A0DAD',
+        borderRadius: 20,
+        paddingVertical: 8,
+        paddingHorizontal: 10,
+        alignItems: 'center',
+        alignSelf: 'center'
+      },
+      addButtonText: {
+        color: '#6A0DAD',
+        fontSize: 13,
+        fontWeight: '500',
+      },
+      sectionTitle: {
+        fontSize: 24,
+        fontWeight: 'bold',
+        marginTop: 25,
+        marginBottom: 15,
+        paddingHorizontal: 25,
+      },
+      reportsContainer: {
+        flexDirection: 'row',
+        paddingHorizontal: 25,
+        gap: 10,
+      },
+      reportImage: {
+        width: (width - 70) / 3, // Divide available space by 3 with margins
+        height: (width - 70) / 3,
+        borderRadius: 8,
+      },
+      
+      modalBackground: {
         flex: 1,
         justifyContent: 'flex-end',
         backgroundColor: 'rgba(0,0,0,0.4)',
-    },
-    modalContainer: {
+      },
+      modalContainer: {
         backgroundColor: 'white',
         padding: 20,
         borderTopLeftRadius: 15,
         borderTopRightRadius: 15,
-    },
-    modalTitle: {
+      },
+      modalTitle: {
         fontSize: 18,
         fontWeight: 'bold',
         marginBottom: 15,
-    },
-    option: {
-        fontSize: 16,
-        paddingVertical: 10,
         textAlign: 'center',
-    },
-    previewBackground: {
+      },
+      optionButton: {
+        paddingVertical: 12,
+        borderBottomWidth: 1,
+        borderBottomColor: '#f0f0f0',
+      },
+      option: {
+        fontSize: 16,
+        textAlign: 'center',
+      },
+      previewBackground: {
         flex: 1,
         backgroundColor: 'rgba(0,0,0,0.9)',
         justifyContent: 'center',
         alignItems: 'center',
-    },
-    fullImage: {
-        width: '90%',
-        height: '90%',
-    },
-    previewContainer: {
+      },
+      circleContainer: {
+        width: 300,
+        height: 300,
+        justifyContent: 'center',
         alignItems: 'center',
-        marginBottom: 20,
-    },
-    previewCircle: {
+      },
+      circleImageContainer: {
+        width: 280,
+        height: 280,
+        borderRadius: 140,
+        borderWidth: 3,
+        borderColor: '#6A0DAD',
+        overflow: 'hidden',
+        justifyContent: 'center',
+        alignItems: 'center',
+      },
+      fullImage: {
+        width: '100%',
+        height: '100%',
+      },
+      previewContainer: {
+        alignItems: 'center',
+        marginVertical: 20,
+      },
+      previewCircle: {
         width: 120,
         height: 120,
         borderRadius: 60,
         borderColor: '#000',
         borderWidth: 2,
-        marginBottom: 10,
-    },
-    confirmButton: {
-        backgroundColor: '#4CAF50',
+        marginBottom: 15,
+      },
+      buttonRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        width: '100%',
+        paddingHorizontal: 20,
+      },
+      actionButton: {
         paddingVertical: 10,
         paddingHorizontal: 20,
         borderRadius: 20,
-    },
-    confirmText: {
+        minWidth: 120,
+        alignItems: 'center',
+      },
+      confirmButton: {
+        backgroundColor: '#6A0DAD',
+      },
+      cancelButton: {
+        backgroundColor: '#f0f0f0',
+      },
+      confirmText: {
         color: 'white',
         fontWeight: 'bold',
         fontSize: 16,
-    },
-
-
-});
+      },
+      cancelText: {
+        color: '#333',
+        fontWeight: 'bold',
+        fontSize: 16,
+      },
+    });
+export default User;
