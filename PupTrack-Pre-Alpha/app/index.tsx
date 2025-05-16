@@ -250,7 +250,7 @@ const AuthScreen = () => {
       {/* Social Login */}
       <View style={styles.socialRow}>
         <TouchableOpacity style={styles.socialButton}><Text style={styles.googleText} onPress={() => router.push('/homepage')}>G</Text></TouchableOpacity>
-        <TouchableOpacity style={styles.socialButton}><Text style={styles.googleText} onPress={() => router.push('/petregister')}></Text></TouchableOpacity>
+        <TouchableOpacity style={styles.socialButton}><Text style={styles.googleText} onPress={() => router.push('/ReportMissingPet')}></Text></TouchableOpacity>
       </View>
     </SafeAreaView>
   );
