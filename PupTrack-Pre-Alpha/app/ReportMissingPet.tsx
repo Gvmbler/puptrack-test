@@ -10,12 +10,12 @@ import {
     Modal,
     Platform,
 } from 'react-native';
-import NavBar from './Navbar';
+import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { TextInput, ScrollView as GestureScrollView } from "react-native-gesture-handler";
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { format } from 'date-fns';
+import { format, isDate } from 'date-fns';
 import { es } from 'date-fns/locale';
 
 const { width } = Dimensions.get('window');
@@ -36,34 +36,28 @@ const SelectableButton = ({ label, color, selected, onPress }) => (
 
 
 const ReportMissingPet = () => {
+    const router = useRouter();
     const [tipo, setTipo] = useState<'Perro' | 'Gato' | null>(null);
     const [date, setDate] = useState<Date>(new Date())
     const [showDatePicker, setShowDatePicker] = useState(false)
-    const [location, setLocation] = useState("Gral. Felix Olazabal 349-300")
+    const [isDateSelected, setIsDateSelected] = useState(false);
+    const [location, setLocation] = useState('');
     const [description, setDescription] = useState('');
     const [mediaFiles, setMediaFiles] = useState<any[]>([])
 
 
-
-
     const handlerDateChange = (event, selectedDate) => {
-        if (event.type === 'dismissed') {
+        if (Platform.OS === 'android') {
             setShowDatePicker(false);
+        }
+        if (event.type === 'dismissed') {
             return;
         }
-
-        setShowDatePicker(Platform.OS === 'android');
         if (selectedDate) {
             setDate(selectedDate);
+            setIsDateSelected(true);
         }
     };
-    const handSubmit = () => {
-        console.log({
-            date,
-            location,
-            description,
-        });
-    }
 
     const capitalizeDayAndMonth = (date: Date) => {
         const formatted = format(date, "EEEE',' dd 'de' MMMM 'del' yyyy", { locale: es });
@@ -79,52 +73,69 @@ const ReportMissingPet = () => {
     };
     const formattedDate = capitalizeDayAndMonth(date);
 
+
     const pickImages = async () => {
+        const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (status !== 'granted') {
+            alert("Se necesita permiso para acceder a la galería.");
+            return;
+        }
+
+        const remainingSlots = 6 - mediaFiles.length;
+        if (remainingSlots <= 0) {
+            return;
+        }
         const result = await ImagePicker.launchImageLibraryAsync({
             mediaTypes: ImagePicker.MediaTypeOptions.Images,
             allowsMultipleSelection: true,
             quality: 0.8,
-            selectionLimit: 7,
+            selectionLimit: remainingSlots,
         });
 
         if (!result.canceled) {
             const selected = result.assets || [];
-            setMediaFiles((prev) => [...prev, ...selected]);
+            const newFiles = selected.slice(0, remainingSlots);
+            setMediaFiles((prev) => [...prev, ...newFiles]);
         }
     };
 
 
     return (
         <ScrollView style={styles.scrollContainer}>
-            <View style={styles.container}>
-                <TouchableOpacity style={styles.container}>
+
+            <View style={styles.backButtonContainer}>
+                <TouchableOpacity onPress={() => router.push('./user')}>
                     <Ionicons name="arrow-back" size={24} color="black" />
                 </TouchableOpacity>
             </View>
 
-
-            <Text style={styles.sectionTitle}>Mascota</Text>
-            <View style={styles.row}>
-                <SelectableButton
-                    label="Perro"
-                    color="#8136D4"
-                    selected={tipo === 'Perro'}
-                    onPress={() => setTipo('Perro')}
-                />
-                <SelectableButton
-                    label="Gato"
-                    color="#FFD700"
-                    selected={tipo === 'Gato'}
-                    onPress={() => setTipo('Gato')}
-                />
+            <View style={styles.container}>
+                <Text style={styles.sectionTitle}>Mascota</Text>
+                <View style={styles.row}>
+                    <SelectableButton
+                        label="Perro"
+                        color="#8136D4"
+                        selected={tipo === 'Perro'}
+                        onPress={() => setTipo('Perro')}
+                    />
+                    <SelectableButton
+                        label="Gato"
+                        color="#FFD700"
+                        selected={tipo === 'Gato'}
+                        onPress={() => setTipo('Gato')}
+                    />
+                </View>
             </View>
 
 
-            <View style={styles.section}>
+
+            <View style={styles.container}>
                 <Text style={styles.sectionTitle}>Fecha</Text>
                 <View style={styles.descriptionContainer}>
                     <TouchableOpacity onPress={() => setShowDatePicker(true)}>
-                        <Text style={{ fontSize: 16, color: '#000' }}>{formattedDate}</Text>
+                        <Text style={{ fontSize: 16, color: isDateSelected ? '#000' : '#6B7280' }}>
+                            {isDateSelected ? formattedDate : 'Selecciona una fecha'}
+                        </Text>
                     </TouchableOpacity>
                     {showDatePicker && (
                         <DateTimePicker
@@ -139,33 +150,56 @@ const ReportMissingPet = () => {
             </View>
 
 
+            <View style={styles.container}>
+                <Text style={styles.sectionTitle}>Ubicación</Text>
+                <View style={styles.descriptionContainer}>
 
-            <View style={styles.section}>
+                    <TextInput
+                        style={{ fontSize: 16, color: '#000', paddingVertical: 0, height: 22 }}
+                        value={location}
+                        onChangeText={setLocation}
+                        textAlignVertical="top"
+                        placeholder="Escribe la ubicación..."
+                    />
+                </View>
+
+            </View>
+
+
+            <View style={styles.container}>
                 <Text style={styles.sectionTitle}>Descripción</Text>
                 <View style={styles.descriptionContainer}>
                     <TextInput
                         style={styles.descriptionInput}
                         value={description}
-                        onChangeText={setDescription}
+                        onChangeText={(text) => {
+                            if (text.length <= 2200) {
+                                setDescription(text);
+                            }
+                        }}
                         multiline
                         textAlignVertical="top"
                         placeholder="Escribe una descripción detallada..."
                         scrollEnabled
                     />
+                    <Text style={styles.charCount}>
+                        {description.length} / 2200
+                    </Text>
                 </View>
             </View>
 
 
-            <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Contenido multimedia</Text>
+            <View style={styles.container}>
+
+                <Text style={styles.sectionTitle}>Imagenes</Text>
                 <Text style={styles.imageCountText}>
-                    {mediaFiles.length} / 7 imágenes
+                    {mediaFiles.length} / 6 imágenes
                 </Text>
 
                 <View style={styles.imagesContainer}>
                     {mediaFiles.map((file, index) => (
                         <View key={index} style={styles.imageWrapper}>
-                            <Image source={{ uri: file.uri }} style={styles.images}/>
+                            <Image source={{ uri: file.uri }} style={styles.images} />
                             <TouchableOpacity style={styles.removeIcon}
                                 onPress={() =>
                                     setMediaFiles((prev) => prev.filter((_, i) => i !== index))
@@ -175,12 +209,18 @@ const ReportMissingPet = () => {
                         </View>
                     ))}
 
-                    {mediaFiles.length < 7 && (
+                    {mediaFiles.length < 6 && (
                         <TouchableOpacity style={styles.addImageBox} onPress={pickImages}>
-                            <Ionicons name="add" size={30} color="#666" />
+                            <Ionicons name="add" size={30} color="#6A0DAD" />
                         </TouchableOpacity>
                     )}
                 </View>
+            </View>
+
+            <View style={styles.container}>
+                <TouchableOpacity style={styles.addButton} onPress={() => router.push('./user')}>
+                    <Text style={styles.addButtonText}>Publicar</Text>
+                </TouchableOpacity>
             </View>
         </ScrollView>
     );
@@ -192,21 +232,27 @@ const styles = StyleSheet.create({
     scrollContainer: {
         flexGrow: 1,
         paddingBottom: 80,
+        backgroundColor: '#FAF8FC',
+        fontFamily: 'Poppins',
+        paddingTop: 25,
     },
     container: {
         flex: 1,
-        justifyContent: "center",
         alignItems: "center",
+        paddingTop: 10,
     },
     sectionTitle: {
         fontSize: 20,
-        fontWeight: "bold",
+        fontWeight: "medium",
         marginBottom: 10,
+        alignSelf: "auto",
+        width: "90%",
     },
     row: {
         flexDirection: "row",
         justifyContent: "space-between",
-        marginBottom: 10,
+        width: "90%",
+        marginBottom: 20,
     },
     selectableButton: {
         flexDirection: "row",
@@ -233,47 +279,63 @@ const styles = StyleSheet.create({
         fontSize: 16,
         fontWeight: "500",
     },
-    section: {},
     descriptionContainer: {
         backgroundColor: '#fff',
         borderRadius: 12,
         padding: 16,
-        shadowColor: '#000',
+        shadowColor: '#6A0DAD', //000
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.1,
         shadowRadius: 6,
         elevation: 3,
-        marginBottom: 16,
-        maxHeight: 200,
+        marginBottom: 10,
+        maxHeight: 140,
+        width: '90%',
     },
     descriptionInput: {
         fontSize: 16,
-        color: '#6B7280',
+        color: '#000',
         maxHeight: 200,
         minHeight: 100,
+    },
+    charCount: {
+        fontSize: 14,
+        color: '#6B7s0',
+        marginTop: -8,
+        alignSelf: 'flex-end',
     },
     dateText: {
         fontSize: 16,
         color: '#000',
     },
+    locationInput: {
+        fontSize: 16,
+        color: '#000',
+        paddingVertical: 0,
+        height: 40,
+    },
     imageCountText: {
         fontSize: 14,
         color: '#6B7280',
         marginBottom: 6,
-        marginLeft: 25,
+        alignSelf: 'flex-end',
+        marginRight: 25,
+        marginTop: -20,
     },
     imagesContainer: {
         flexDirection: 'row',
         flexWrap: 'wrap',
         gap: 10,
-        paddingHorizontal: 25,
+        marginLeft: 40,
+        width: '100%',
+        justifyContent: 'flex-start',
     },
     imageWrapper: {
         position: 'relative',
     },
     images: {
-        width: (width - 70) / 3,
-        height: (width - 70) / 3,
+        width: (width - 60) / 3,
+        height: (width - 60) / 3,
         borderRadius: 8,
     },
     removeIcon: {
@@ -286,15 +348,35 @@ const styles = StyleSheet.create({
         zIndex: 1,
     },
     addImageBox: {
-        width: (width - 70) / 3,
-        height: (width - 70) / 3,
+        width: (width - 60) / 3,
+        height: (width - 60) / 3,
         borderRadius: 8,
         borderWidth: 1,
-        borderColor: '#ccc',
+        borderColor: '#6A0DAD',
         borderStyle: 'dashed',
         justifyContent: 'center',
         alignItems: 'center',
-        backgroundColor: '#f9f9f9',
+        backgroundColor: 'transparent',
     },
-
+    addButton: {
+        backgroundColor: 'transparent',
+        borderWidth: 1,
+        borderColor: '#6A0DAD',
+        paddingVertical: 12,
+        marginTop: 20,
+        borderRadius: 30,
+        alignItems: 'center',
+        marginBottom: 70,
+        width: '90%',
+        alignSelf: 'center',
+    },
+    addButtonText: {
+        fontSize: 16,
+        color: '#6A0DAD',
+    },
+    backButtonContainer: {
+        paddingLeft: 15,
+        paddingTop: 10,
+        alignSelf: 'flex-start',
+    },
 });
