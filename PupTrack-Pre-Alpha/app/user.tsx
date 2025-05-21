@@ -55,13 +55,12 @@ const User = () => {
 
     // Image picker function
     const openImagePickerAsync = async () => {
-        const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-
-        if (permissionResult.granted === false) {
-            alert("Permission to access camera roll is required!");
+        const {status} = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (status !== 'granted') {
+            alert("Se necesita permiso para acceder a la galería.");
             return;
         }
-
+       
         try {
             const pickerResult = await ImagePicker.launchImageLibraryAsync({
                 mediaTypes: ImagePicker.MediaTypeOptions.Images,
@@ -74,7 +73,7 @@ const User = () => {
                 setSelectedImage(pickerResult.assets[0].uri);
             }
         } catch (error) {
-            console.log('Error picking image:', error);
+            console.log('Error al seleccionar imagen:', error);
         }
     };
 
@@ -102,7 +101,7 @@ const User = () => {
     return (
         <GestureHandlerRootView style={styles.container}>
             <ScrollView contentContainerStyle={styles.scrollContainer}>
-                <View style={styles.topContainer}>
+                <View style={styles.profileContainer}>
                     <TouchableOpacity
                         onPress={() => setModalVisible(true)}
                         onLongPress={handleLongPress}
@@ -120,7 +119,7 @@ const User = () => {
                         <Text style={styles.userName}>Luca F</Text>
                         <Text style={styles.petCount}>3 mascotas</Text>
 
-                        <TouchableOpacity style={styles.addButton} onPress={() => router.push('/petregister')}>
+                        <TouchableOpacity style={styles.addButton} onPress={() => router.push('./ReportMissingPet')}>
                             <Text style={styles.addButtonText}>Enviar mensaje</Text>
                         </TouchableOpacity>
                     </View>
@@ -130,7 +129,7 @@ const User = () => {
 
                 <Text style={styles.sectionTitle}>Reportes de avistajes</Text>
                 <View style={styles.reportsContainer}>
-                    {['https://i.pinimg.com/236x/2d/18/08/2d180832f944fda3719a4bd5a506368d.jpg', 'https://preview.redd.it/happy-7th-birthday-to-the-floofiest-puptan-kim-yeontan-what-v0-67y1roafeand1.jpg?width=640&crop=smart&auto=webp&s=6c66a94d52c901942b00ceea121d07939ba3d12f', 'https://i0.wp.com/imgpetlife.s3.amazonaws.com/u/fotografias/m/2023/11/13/f768x1-8701_8828_169.jpg?w=1200&ssl=1'].map((img, i) => (
+                    {['https://estaticos-cdn.prensaiberica.es/clip/6d9624e4-a60d-4cb6-bf43-ee2baedd39fd_16-9-aspect-ratio_default_0.jpg','https://i.pinimg.com/236x/2d/18/08/2d180832f944fda3719a4bd5a506368d.jpg', 'https://preview.redd.it/happy-7th-birthday-to-the-floofiest-puptan-kim-yeontan-what-v0-67y1roafeand1.jpg?width=640&crop=smart&auto=webp&s=6c66a94d52c901942b00ceea121d07939ba3d12f', 'https://i0.wp.com/imgpetlife.s3.amazonaws.com/u/fotografias/m/2023/11/13/f768x1-8701_8828_169.jpg?w=1200&ssl=1'].map((img, i) => (
                         <Image key={i} source={{ uri: img }} style={styles.reportImage} />
                     ))}
                 </View>
@@ -242,27 +241,29 @@ const styles = StyleSheet.create({
         flex: 1,
         backgroundColor: '#F8F6FC',
         fontFamily: 'Poppins',
-      },
+    },
       scrollContainer: {
         flexGrow: 1,
-        paddingBottom: 80, 
-      },
-      topContainer: {
+        paddingBottom: 80,      
+    },
+      profileContainer: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingHorizontal: 25,
+        paddingHorizontal: 20,
         paddingTop: 45,
         paddingBottom: 20,
+
       },
       profileImageContainer: {
-        width: 100,
-        height: 100,
-        borderRadius: 50,
+        width: 120,
+        height: 120,
+        borderRadius: 60,
         borderWidth: 1,
         borderColor: '#000',
         overflow: 'hidden',
-        position: 'relative',
+        position: 'static',
         marginRight: 20,
+        marginTop: 110,
       },
       profileImage: {
         width: '100%',
@@ -270,7 +271,8 @@ const styles = StyleSheet.create({
       },
       
       userInfo: {
-        paddingTop: 90,
+        backgroundColor: '#F8F6FC',
+        paddingTop: 100,
         marginRight: 20,
         flex: 1,
       },
@@ -286,15 +288,14 @@ const styles = StyleSheet.create({
         marginBottom: 12,
       },
       addButton: {
-        width: 200,
-        marginVertical: 50,
+        width: (width - 180),
         borderWidth: 1,
         borderColor: '#6A0DAD',
         borderRadius: 20,
         paddingVertical: 8,
         paddingHorizontal: 10,
         alignItems: 'center',
-        alignSelf: 'center'
+        
       },
       addButtonText: {
         color: '#6A0DAD',
@@ -304,18 +305,20 @@ const styles = StyleSheet.create({
       sectionTitle: {
         fontSize: 24,
         fontWeight: 'bold',
-        marginTop: 25,
         marginBottom: 15,
-        paddingHorizontal: 25,
+        paddingHorizontal: 20,
       },
       reportsContainer: {
         flexDirection: 'row',
-        paddingHorizontal: 25,
-        gap: 10,
+        flexWrap: 'wrap',
+        gap:10,
+        width: '100%',
+        justifyContent: 'flex-start', 
+        marginLeft: 20,
       },
       reportImage: {
-        width: (width - 70) / 3, // Divide available space by 3 with margins
-        height: (width - 70) / 3,
+        width: (width - 60) / 3, // Divide available space by 3 with margins
+        height: (width - 60) / 3,
         borderRadius: 8,
       },
       
@@ -347,9 +350,10 @@ const styles = StyleSheet.create({
       },
       previewBackground: {
         flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.9)',
+        backgroundColor: 'rgba(0,0,0,0.7)',
         justifyContent: 'center',
         alignItems: 'center',
+        width: '100%',
       },
       circleContainer: {
         width: 300,
