@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import PetCard from './components/PetCard';
-import { Alert } from 'react-native';
+import { apiClient } from '../src/Utils/apiClient';
 
 const colors = [
   '#F8B3B3', '#F8D1B3', '#F8F1B3', '#B3F8C5',
@@ -14,9 +14,9 @@ const colors = [
 const CardCreation = () => {
   const params = useLocalSearchParams();
   const [selectedColor, setSelectedColor] = useState<string | null>(null);
-  
-  // Calculate age from birthday
-  const calculateAge = (birthday: string) => {
+  const [loading, setLoading] = useState(false);
+
+  const calculateAge = (birthday: string): string => {
     const [day, month, year] = birthday.split('/').map(Number);
     const birthDate = new Date(year, month - 1, day);
     const today = new Date();
@@ -34,6 +34,8 @@ const CardCreation = () => {
       return;
     }
 
+    setLoading(true);
+
     try {
       const petData = {
         name: params.name,
@@ -45,34 +47,29 @@ const CardCreation = () => {
         cardColor: selectedColor,
       };
 
-      // Here you would typically make an API call to your backend
-      const response = await fetch('YOUR_API_ENDPOINT', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(petData),
-      });
+      const response = await apiClient.createPet(petData);
 
-      if (!response.ok) {
-        throw new Error('Network response was not ok');
-      }
-
-      Alert.alert(
-        'Éxito',
-        'La tarjeta ha sido creada y guardada exitosamente',
-        [
-          {
-            text: 'OK',
-            onPress: () => {
-              router.push('/homepage');
+      if (response.success) {
+        Alert.alert(
+          'Éxito',
+          'La tarjeta ha sido creada y guardada exitosamente',
+          [
+            {
+              text: 'OK',
+              onPress: () => {
+                router.push('/tabs/homepage');
+              },
             },
-          },
-        ]
-      );
+          ]
+        );
+      } else {
+        Alert.alert('Error', response.error || 'Hubo un error al guardar los datos. Por favor intente nuevamente.');
+      }
     } catch (error) {
       console.error('Error saving pet data:', error);
       Alert.alert('Error', 'Hubo un error al guardar los datos. Por favor intente nuevamente.');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -103,15 +100,21 @@ const CardCreation = () => {
               selectedColor === color && styles.colorBoxSelected
             ]}
             onPress={() => setSelectedColor(color)}
+            disabled={loading}
           />
         ))}
       </View>
 
       <TouchableOpacity 
-        style={styles.confirmButton}
+        style={[styles.confirmButton, loading && styles.confirmButtonDisabled]}
         onPress={handleConfirm}
+        disabled={loading}
       >
-        <Text style={styles.confirmButtonText}>Confirmar</Text>
+        {loading ? (
+          <ActivityIndicator color="#8136D4" />
+        ) : (
+          <Text style={styles.confirmButtonText}>Confirmar</Text>
+        )}
       </TouchableOpacity>
     </ScrollView>
   );
@@ -161,6 +164,12 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 40,
     backgroundColor: '#FFF',
+    minHeight: 45,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  confirmButtonDisabled: {
+    opacity: 0.6,
   },
   confirmButtonText: {
     fontSize: 16,

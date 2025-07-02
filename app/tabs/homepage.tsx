@@ -1,37 +1,32 @@
-import React, { useState, useRef } from 'react';
-import { View, Text, FlatList, TouchableOpacity, Switch, StyleSheet } from 'react-native';
+import React, { useState, useRef, useEffect } from 'react';
+import { View, Text, FlatList, TouchableOpacity, Switch, StyleSheet, ActivityIndicator, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useFocusEffect } from '@react-navigation/native';
 import PetCard from '../components/PetCard';
+import { apiClient } from '../../src/Utils/apiClient';
+import { useAuth } from '../../contexts/AuthContext';
 
-const pets = [
-  {
-    id: '1',
-    name: 'Backy Fernandez',
-    gender: 'Macho',
-    age: '10 años',
-    breed: 'Beagle',
-    conditions: ['Displasia de retina', 'Otitis'],
-    phones: ['11 4624 0659', '11 9060 3454'],
-    image: 'https://placedog.net/300/300?id=1',
-    color: '#a259ff'
-  },
-  {
-    id: '2',
-    name: 'Toby',
-    gender: 'Macho',
-    age: '5 años',
-    breed: 'Border Collie',
-    conditions: ['Ninguna'],
-    phones: ['11 1234 5678'],
-    image: 'https://placedog.net/300/300?id=2',
-    color: '#d1a3ff'
-  }
-];
+interface Pet {
+  id: string;
+  name: string;
+  gender: string;
+  age: string;
+  breed: string;
+  conditions: string[];
+  phones: string[];
+  image?: string;
+  color: string;
+}
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { user, logout } = useAuth();
   const [isEnabled, setIsEnabled] = useState(true);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [pets, setPets] = useState<Pet[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  
   const toggleSwitch = () => setIsEnabled(prev => !prev);
 
   const onViewableItemsChanged = useRef(({ viewableItems }) => {
@@ -40,45 +35,150 @@ export default function HomeScreen() {
     }
   }).current;
 
+  const calculateAge = (birthday: string): string => {
+    if (!birthday) return 'N/A';
+    
+    try {
+      const [day, month, year] = birthday.split('/').map(Number);
+      const birthDate = new Date(year, month - 1, day);
+      const today = new Date();
+      let age = today.getFullYear() - birthDate.getFullYear();
+      const m = today.getMonth() - birthDate.getMonth();
+      if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
+        age--;
+      }
+      return `${age} años`;
+    } catch (error) {
+      return 'N/A';
+    }
+  };
+
+  const fetchPets = async (showLoading = true) => {
+    if (showLoading) setLoading(true);
+    
+    try {
+      const response = await apiClient.getUserPets();
+      
+      if (response.success && response.data?.pets) {
+        const formattedPets: Pet[] = response.data.pets.map((pet: any) => ({
+          id: pet.id.toString(),
+          name: pet.name,
+          gender: pet.gender,
+          age: calculateAge(pet.birthday),
+          breed: pet.breed,
+          conditions: pet.conditions || [],
+          phones: pet.contacts || [],
+          image: pet.image,
+          color: pet.cardColor || '#a259ff'
+        }));
+        
+        setPets(formattedPets);
+      } else if (response.error) {
+        if (response.error.includes('expirada')) {
+          Alert.alert(
+            'Sesión expirada',
+            'Tu sesión ha expirado. Por favor inicia sesión nuevamente.',
+            [
+              {
+                text: 'OK',
+                onPress: async () => {
+                  await logout();
+                  router.replace('/');
+                }
+              }
+            ]
+          );
+        } else {
+          Alert.alert('Error', response.error);
+        }
+      }
+    } catch (error) {
+      console.error('Error fetching pets:', error);
+      Alert.alert('Error', 'Hubo un problema al cargar las mascotas');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  const onRefresh = () => {
+    setRefreshing(true);
+    fetchPets(false);
+  };
+
+  // Load pets when screen becomes focused
+  useFocusEffect(
+    React.useCallback(() => {
+      fetchPets();
+    }, [])
+  );
+
+  const getUserName = () => {
+    if (user?.email) {
+      const name = user.email.split('@')[0];
+      return name.charAt(0).toUpperCase() + name.slice(1);
+    }
+    return 'Usuario';
+  };
+
+  if (loading) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color="#a259ff" />
+        <Text style={{ marginTop: 10, color: '#666' }}>Cargando mascotas...</Text>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
-      <Text style={styles.greeting}>Hola, Luca</Text>
+      <Text style={styles.greeting}>Hola, {getUserName()}</Text>
 
-      <FlatList
-        data={pets}
-        keyExtractor={item => item.id}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        pagingEnabled
-        onViewableItemsChanged={onViewableItemsChanged}
-        viewabilityConfig={{ viewAreaCoveragePercentThreshold: 50 }}
-        style={styles.petList}
-        renderItem={({ item }) => (
-          <PetCard
-            selectedColor={item.color}
-            name={item.name}
-            gender={item.gender}
-            age={item.age}
-            breed={item.breed}
-            conditions={item.conditions}
-            phones={item.phones}
-            image={item.image}
-            
+      {pets.length > 0 ? (
+        <>
+          <FlatList
+            data={pets}
+            keyExtractor={item => item.id}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            pagingEnabled
+            onViewableItemsChanged={onViewableItemsChanged}
+            viewabilityConfig={{ viewAreaCoveragePercentThreshold: 50 }}
+            style={styles.petList}
+            onRefresh={onRefresh}
+            refreshing={refreshing}
+            renderItem={({ item }) => (
+              <PetCard
+                selectedColor={item.color}
+                name={item.name}
+                gender={item.gender}
+                age={item.age}
+                breed={item.breed}
+                conditions={item.conditions}
+                phones={item.phones}
+                image={item.image}
+              />
+            )}
           />
-        )}
-      />
 
-      <View style={styles.pagination}>
-        {pets.map((_, idx) => (
-          <View
-            key={idx}
-            style={[
-              styles.dot,
-              { backgroundColor: idx === currentIndex ? '#a259ff' : '#d3c1e5' }
-            ]}
-          />
-        ))}
-      </View>
+          <View style={styles.pagination}>
+            {pets.map((_, idx) => (
+              <View
+                key={idx}
+                style={[
+                  styles.dot,
+                  { backgroundColor: idx === currentIndex ? '#a259ff' : '#d3c1e5' }
+                ]}
+              />
+            ))}
+          </View>
+        </>
+      ) : (
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyText}>No tienes mascotas registradas</Text>
+          <Text style={styles.emptySubtext}>¡Registra tu primera mascota!</Text>
+        </View>
+      )}
 
       <TouchableOpacity
         style={styles.addButton}
@@ -131,6 +231,22 @@ const styles = StyleSheet.create({
     height: 8,
     borderRadius: 4,
     marginHorizontal: 4
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginVertical: 60,
+  },
+  emptyText: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#666',
+    marginBottom: 8,
+  },
+  emptySubtext: {
+    fontSize: 16,
+    color: '#999',
   },
   addButton: {
     width: 200,

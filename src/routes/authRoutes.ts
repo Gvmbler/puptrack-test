@@ -6,7 +6,6 @@ const router = express.Router();
 
 router.post('/register', authController.register);
 router.post('/login', authController.login);
-router.post('/pet', authController.pet);
 router.post('/google-auth', googleRegisterOrLogin);
 
 export default router;
