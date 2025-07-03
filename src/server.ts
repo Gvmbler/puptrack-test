@@ -1,7 +1,7 @@
 import express from 'express';
 import cors from 'cors';
-import authRoutes from './routes/authRoutes';
-import petRoutes from './routes/petRoutes';
+import authRoutes from './routes/authRoutes.js';
+import petRoutes from './routes/petRoutes.js';
 
 const app = express();
 
@@ -28,9 +28,9 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
   res.status(500).json({ error: 'Internal server error' });
 });
 
-const PORT = process.env.PORT || 3000;
+const PORT = parseInt(process.env.PORT || '3000', 10);
 const HOST = process.env.HOST || '0.0.0.0';
 
-app.listen(PORT, HOST, () => {
+app.listen({ port: PORT, host: HOST }, () => {
   console.log(`Servidor corriendo en http://${HOST}:${PORT}`);
 });

@@ -2,9 +2,9 @@ import sql from 'mssql';
 
 const config = {
     user: 'sa',
-    password: 'prueba123',
-    server: 'DESKTOP-U6V5DK5',
-    port: 63909,
+    password: 'Gambler1337!',
+    server: 'localhost',
+    port: 1433,
     database: 'Puptrack',
     options: {
         encrypt: false,

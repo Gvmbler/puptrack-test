@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from 'expo-router';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, Alert, ActivityIndicator } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
+import { useAuth } from '../contexts/AuthContext';
 
 const AuthScreen = () => {
   const router = useRouter();
+  const { login, loginWithPhone, register, registerWithPhone, isLoading, isAuthenticated } = useAuth();
+  
   const [isLogin, setIsLogin] = useState(true);
   const [usePhone, setUsePhone] = useState(false);
   const [email, setEmail] = useState('');
@@ -13,154 +16,119 @@ const AuthScreen = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  const handleAuth = async () => {
-    try {
-      if (isLogin) { /* Es login */
-        if (!usePhone) { /* Es con email */
-          if (!email) {
-            Alert.alert('Error', 'Ingresa el correo electrónico.');
-            return;
-          }
-          if (!password) {
-            Alert.alert('Error', 'Ingresa tu contraseña');
-            return;
-          }
-          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-            Alert.alert('Error', 'Ingresa un correo válido');
-            return;
-          }
-
-          const response = await fetch('http://192.168.100.10:3000/api/auth/login', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              email,
-              password,
-            }),
-          });
-
-          const data = await response.json();
-          if (response.ok) {
-            Alert.alert('Inicio de sesión', 'Bienvenido');
-            router.push('./tabs/homepage');
-            console.log(data);
-          } else {
-            Alert.alert('Error', data.message || 'Error desconocido');
-          }
-        } else { /* Inicia sesion (num tel) */
-          if (!phone) {
-            Alert.alert('Error', 'Ingresa el número telefónico.');
-            return;
-          } else if (!password) {
-            Alert.alert('Error', 'Ingresa tu contraseña');
-            return;
-          }
-
-          const response = await fetch('http://192.168.100.10:3000/api/auth/login', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              phone,
-              password,
-            }),
-          });
-
-          const data = await response.json();
-          if (response.ok) {
-            Alert.alert('Inicio de sesión', 'Bienvenido');
-            router.push('./tabs/homepage');
-            console.log(data);
-          } else {
-            Alert.alert('Error', data.message || 'Error desconocido');
-          }
-        }
-      } else { /* Es register */
-
-        if (!usePhone) { /* Es con email */
-          if (!email) {
-            Alert.alert('Error', 'Ingresa el correo electrónico.');
-            return;
-          }
-          if (!password || !confirmPassword) {
-            Alert.alert('Error', 'Ingresa ambas contraseñas');
-            return;
-          }
-          if (password != confirmPassword) {
-            Alert.alert('Error', 'Las contraseñas no coinciden')
-          }
-          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-            Alert.alert('Error', 'Ingresa un correo válido');
-            return;
-          }
-          /* Envía el email si todo es correcto */
-          console.log("se estan por mandar los datos")
-          const response = await fetch('http://192.168.100.10:3000/api/auth/register', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              email,
-              password,
-            }),
-          });
-
-        
-           const data = await response.json();
-           if (response.ok) {
-           Alert.alert('Registro Exitoso', 'Bienvenido a PupTrack');
-           router.push('./tabs/homepage');
-           console.log(data);
-           } else {
-              Alert.alert('Error', data.message || data.error || 'Error desconocido');
-            }
-        }
-
-        else { /* es con número de telefono */
-          if (!phone || !password || !confirmPassword) {
-            Alert.alert('Error', 'Completa todos los campos');
-            return;
-          }
-          if (password !== confirmPassword) {
-            Alert.alert('Error', 'Las contraseñas no coinciden');
-            return;
-          }
-          /* Envía el numero de telefono si todo es correcto */
-          const response = await fetch('http://192.168.100.10:3000/api/auth/register', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              phone,
-              password,
-            }),
-          })
-          const data = await response.json();
-          if (response.ok) {
-            Alert.alert('Registro Exitoso', 'Bienvenido a PupTrack');
-            router.push('./tabs/homepage');
-          } else {
-            Alert.alert('Error', data.message || 'Error desconocido');
-          }
-        }
-
-
-
-      }
-    } catch (error) {
-      console.error('Error en la solicitud:', error);
-      Alert.alert('Error', 'Hubo un problema con la conexión. Intenta nuevamente.');
+  useEffect(() => {
+    if (isAuthenticated) {
+      router.replace('./tabs/homepage');
     }
+  }, [isAuthenticated]);
+
+  if (isLoading) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center' }]}>
+        <ActivityIndicator size="large" color="#8A2BE2" />
+        <Text style={{ marginTop: 10, textAlign: 'center' }}>Verificando sesión...</Text>
+      </View>
+    );
+  }
+
+  const validateInputs = () => {
+    if (!isLogin) {
+      if (!usePhone) {
+        if (!email) {
+          Alert.alert('Error', 'Ingresa el correo electrónico.');
+          return false;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          Alert.alert('Error', 'Ingresa un correo válido');
+          return false;
+        }
+      } else {
+        if (!phone) {
+          Alert.alert('Error', 'Ingresa el número telefónico.');
+          return false;
+        }
+      }
+      
+      if (!password || !confirmPassword) {
+        Alert.alert('Error', 'Ingresa ambas contraseñas');
+        return false;
+      }
+      
+      if (password !== confirmPassword) {
+        Alert.alert('Error', 'Las contraseñas no coinciden');
+        return false;
+      }
+    } else {
+      if (!usePhone) {
+        if (!email) {
+          Alert.alert('Error', 'Ingresa el correo electrónico.');
+          return false;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          Alert.alert('Error', 'Ingresa un correo válido');
+          return false;
+        }
+      } else {
+        if (!phone) {
+          Alert.alert('Error', 'Ingresa el número telefónico.');
+          return false;
+        }
+      }
+      
+      if (!password) {
+        Alert.alert('Error', 'Ingresa tu contraseña');
+        return false;
+      }
+    }
+    
+    return true;
   };
 
+  const handleAuth = async () => {
+    if (!validateInputs()) return;
 
+    setLoading(true);
+    
+    try {
+      let result;
+      
+      if (isLogin) {
+        if (usePhone) {
+          result = await loginWithPhone(phone, password);
+        } else {
+          result = await login(email, password);
+        }
+      } else {
+        if (usePhone) {
+          result = await registerWithPhone(phone, password);
+        } else {
+          result = await register(email, password);
+        }
+      }
 
+      if (result.success) {
+        Alert.alert(
+          isLogin ? 'Inicio de sesión' : 'Registro exitoso',
+          isLogin ? 'Bienvenido' : 'Bienvenido a PupTrack',
+          [
+            {
+              text: 'OK',
+              onPress: () => router.replace('./tabs/homepage')
+            }
+          ]
+        );
+      } else {
+        Alert.alert('Error', result.error || 'Error desconocido');
+      }
+    } catch (error) {
+      console.error('Error en autenticación:', error);
+      Alert.alert('Error', 'Hubo un problema con la conexión. Intenta nuevamente.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -200,6 +168,7 @@ const AuthScreen = () => {
         style={styles.input}
         value={usePhone ? phone : email}
         onChangeText={usePhone ? setPhone : setEmail}
+        editable={!loading}
       />
 
       {/* Password */}
@@ -211,6 +180,7 @@ const AuthScreen = () => {
           style={styles.inputPassword}
           value={password}
           onChangeText={setPassword}
+          editable={!loading}
         />
         <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
           <MaterialIcons name={showPassword ? 'visibility' : 'visibility-off'} size={20} color="#999" />
@@ -226,6 +196,7 @@ const AuthScreen = () => {
             style={styles.inputPassword}
             value={confirmPassword}
             onChangeText={setConfirmPassword}
+            editable={!loading}
           />
           <TouchableOpacity onPress={() => setShowConfirmPassword(!showConfirmPassword)}>
             <MaterialIcons name={showConfirmPassword ? 'visibility' : 'visibility-off'} size={20} color="#999" />
@@ -241,16 +212,28 @@ const AuthScreen = () => {
       )}
 
       {/* Action Button */}
-      <TouchableOpacity style={styles.button} onPress={handleAuth}>
-        <Text style={styles.buttonText}>{isLogin ? 'Iniciar sesión' : 'Registrarse'}</Text>
+      <TouchableOpacity 
+        style={[styles.button, loading && styles.buttonDisabled]} 
+        onPress={handleAuth}
+        disabled={loading}
+      >
+        {loading ? (
+          <ActivityIndicator color="#8A2BE2" />
+        ) : (
+          <Text style={styles.buttonText}>{isLogin ? 'Iniciar sesión' : 'Registrarse'}</Text>
+        )}
       </TouchableOpacity>
 
       <Text style={styles.orText}>o {isLogin ? 'iniciar sesión' : 'registrarse'} con...</Text>
 
       {/* Social Login */}
       <View style={styles.socialRow}>
-        <TouchableOpacity style={styles.socialButton}><Text style={styles.googleText} onPress={() => router.push('./tabs/homepage')}>G</Text></TouchableOpacity>
-        <TouchableOpacity style={styles.socialButton}><Text style={styles.googleText} onPress={() => router.push('/ReportMissingPet')}></Text></TouchableOpacity>
+        <TouchableOpacity style={styles.socialButton}>
+          <Text style={styles.googleText}>G</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.socialButton}>
+          <Text style={styles.googleText}>f</Text>
+        </TouchableOpacity>
       </View>
     </SafeAreaView>
   );
@@ -347,6 +330,9 @@ const styles = StyleSheet.create({
     borderRadius: 30,
     alignItems: 'center',
     marginBottom: 20,
+  },
+  buttonDisabled: {
+    opacity: 0.6,
   },
   buttonText: {
     color: '#8A2BE2',

@@ -1,6 +1,6 @@
 import express from 'express';
-import authController from '../controllers/authController';
-import { googleRegisterOrLogin } from '../Middleware/AuthMiddleware';
+import authController from '../controllers/authController.js';
+import { googleRegisterOrLogin } from '../Middleware/AuthMiddleware.js';
 
 const router = express.Router();
 

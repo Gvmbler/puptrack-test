@@ -1,4 +1,4 @@
-import { sql, config } from './db';
+import { sql, config } from './db.js';
 
 async function testConnection() {
     try {

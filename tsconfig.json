@@ -1,14 +1,17 @@
 {
   "compilerOptions": {
-    "target": "esnext",                     // Deja esto como está para que el código se compile en ESNext.
-    "outDir": "./dist",                     // Donde se generará el código compilado.
-    "rootDir": "./src",                     // La raíz del código fuente.
-    "strict": true,                         // Activar todas las comprobaciones estrictas de tipos.
-    "esModuleInterop": true,                // Permite la interoperabilidad entre CommonJS y ES Modules.
-    "allowSyntheticDefaultImports": true,   // Permite las importaciones sintéticas de módulos.
-    "moduleResolution": "node",             // Resolver módulos como lo hace Node.js.
-    "forceConsistentCasingInFileNames": true, // Asegura que se use una convención consistente de mayúsculas/minúsculas en los nombres de archivos.
-    "skipLibCheck": true                    // Omitir comprobaciones de tipo en las bibliotecas.
+    "skipLibCheck": true,
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "target": "ESNext",
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "outDir": "dist",
+    "lib": ["esnext"],
+    "types": ["node"],
+    "baseUrl": "./",
   },
   "include": [
     "src",                                  // Incluir todos los archivos dentro de `src`.

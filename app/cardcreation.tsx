@@ -14,6 +14,7 @@ const colors = [
 const CardCreation = () => {
   const params = useLocalSearchParams();
   const [selectedColor, setSelectedColor] = useState<string | null>(null);
+  const [selectedImage, setSelectedImage] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
 
   const calculateAge = (birthday: string): string => {
@@ -26,6 +27,11 @@ const CardCreation = () => {
       age--;
     }
     return `${age} años`;
+  };
+
+  const handleImageSelected = (imageUri: string) => {
+    // Convert empty string to undefined for consistency
+    setSelectedImage(imageUri === '' ? undefined : imageUri);
   };
 
   const handleConfirm = async () => {
@@ -45,6 +51,7 @@ const CardCreation = () => {
         conditions: params.conditions ? String(params.conditions).split(' ') : [],
         contacts: params.contacts ? String(params.contacts).split('/') : [],
         cardColor: selectedColor,
+        image: selectedImage, // This can be undefined, which is fine
       };
 
       const response = await apiClient.createPet(petData);
@@ -85,7 +92,9 @@ const CardCreation = () => {
         breed={params.breed as string}
         conditions={params.conditions ? String(params.conditions).split(' ') : []}
         phones={params.contacts ? String(params.contacts).split('/') : []}
-        image='https://images.pexels.com/photos/2607544/pexels-photo-2607544.jpeg'
+        image={selectedImage}
+        onImageSelected={handleImageSelected}
+        isCreationMode={true}
       />
 
       <Text style={styles.chooseColorText}>Elegir color</Text>

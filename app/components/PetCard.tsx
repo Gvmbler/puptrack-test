@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -20,9 +20,11 @@ export interface PetCardProps {
   conditions: string[];
   phones: string[];
   image?: string;
+  onImageSelected?: (imageUri: string) => void;
+  isCreationMode?: boolean;
 }
 
-const defaultPetImage = 'https://static.vecteezy.com/system/resources/previews/013/360/247/non_2x/default-avatar-photo-icon-social-media-profile-sign-symbol-vector.jpg';
+const defaultPetImage = 'https://images.pexels.com/photos/2607544/pexels-photo-2607544.jpeg';
 
 const PetCard: React.FC<PetCardProps> = ({
   selectedColor,
@@ -33,10 +35,25 @@ const PetCard: React.FC<PetCardProps> = ({
   conditions,
   phones,
   image,
+  onImageSelected,
+  isCreationMode = false,
 }) => {
-  const [petImage, setPetImage] = useState<string | null>(image || null);
+  const [petImage, setPetImage] = useState<string | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [tempImage, setTempImage] = useState<string | null>(null);
+
+  // Initialize pet image when component mounts or image prop changes
+  useEffect(() => {
+    if (image) {
+      setPetImage(image);
+    } else if (!isCreationMode) {
+      // In view mode, use default image if no image is provided
+      setPetImage(defaultPetImage);
+    } else {
+      // In creation mode, start with no image
+      setPetImage(null);
+    }
+  }, [image, isCreationMode]);
 
   const openImagePickerAsync = useCallback(async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -64,30 +81,112 @@ const PetCard: React.FC<PetCardProps> = ({
       setPetImage(tempImage);
       setTempImage(null);
       setModalVisible(false);
+      
+      // Notify parent component about image selection
+      if (onImageSelected) {
+        onImageSelected(tempImage);
+      }
     }
-  }, [tempImage]);
+  }, [tempImage, onImageSelected]);
 
   const deleteImage = useCallback(() => {
     setPetImage(null);
     setTempImage(null);
     setModalVisible(false);
-  }, []);
+    
+    // Notify parent component about image deletion
+    if (onImageSelected) {
+      onImageSelected('');
+    }
+  }, [onImageSelected]);
+
+  const handleImagePress = () => {
+    // Only allow image changes in creation mode
+    if (isCreationMode) {
+      setModalVisible(true);
+    }
+    // In view mode, do nothing - image is locked
+  };
+
+  const getImageSource = () => {
+    if (petImage) {
+      // Check if it's a base64 image from database
+      if (petImage.startsWith('data:image/')) {
+        return { uri: petImage };
+      }
+      // Check if it's a file URI from image picker
+      if (petImage.startsWith('file://') || petImage.startsWith('content://')) {
+        return { uri: petImage };
+      }
+      // Check if it's a regular URL
+      if (petImage.startsWith('http://') || petImage.startsWith('https://')) {
+        return { uri: petImage };
+      }
+      // Fallback to treating it as a URI
+      return { uri: petImage };
+    }
+    return null;
+  };
+
+  const renderImageContent = () => {
+    const imageSource = getImageSource();
+    
+    if (imageSource) {
+      return (
+        <Image 
+          source={imageSource} 
+          style={styles.photoCircle} 
+          resizeMode="cover"
+          onError={(error) => {
+            console.log('Image load error:', error);
+            // Fallback to default image on error
+            if (isCreationMode) {
+              setPetImage(null);
+            } else {
+              setPetImage(defaultPetImage);
+            }
+          }}
+        />
+      );
+    }
+    
+    // Show add image placeholder only in creation mode
+    if (isCreationMode) {
+      return (
+        <>
+          <MaterialIcons name="camera-alt" size={32} color="#000" />
+          <Text style={styles.addText}>Agregar</Text>
+        </>
+      );
+    }
+    
+    // In view mode without image, show default
+    return (
+      <Image 
+        source={{ uri: defaultPetImage }} 
+        style={styles.photoCircle} 
+        resizeMode="cover" 
+      />
+    );
+  };
 
   return (
     <View style={[styles.card, { borderColor: selectedColor }]}>      
       <View style={styles.imageContainer}>
         <TouchableOpacity
-          style={[styles.photoCircle, { borderColor: selectedColor }]}
-          onPress={() => setModalVisible(true)}
-          activeOpacity={0.8}
+          style={[
+            styles.photoCircle, 
+            { borderColor: selectedColor },
+            !isCreationMode && styles.lockedPhotoCircle
+          ]}
+          onPress={handleImagePress}
+          activeOpacity={isCreationMode ? 0.8 : 1}
         >
-          {petImage ? (
-            <Image source={{ uri: petImage }} style={styles.photoCircle} resizeMode="cover" />
-          ) : (
-            <>
-              <MaterialIcons name="camera-alt" size={32} color="#000" />
-              <Text style={styles.addText}>Agregar</Text>
-            </>
+          {renderImageContent()}
+          {!isCreationMode && (
+            <View style={styles.lockOverlay}>
+              <MaterialIcons name="lock" size={16} color="rgba(255,255,255,0.8)" />
+            </View>
           )}
         </TouchableOpacity>
         <Text style={[styles.nameText]}>{name}</Text>
@@ -108,71 +207,74 @@ const PetCard: React.FC<PetCardProps> = ({
         </View>
         <View style={styles.infoRow}>
           <MaterialCommunityIcons name="stethoscope" size={16} />
-          <Text style={styles.infoText}>{conditions.join(', ')}</Text>
+          <Text style={styles.infoText}>{conditions.length > 0 ? conditions.join(', ') : 'Ninguna'}</Text>
         </View>
         <View style={styles.infoRow}>
           <MaterialIcons name="phone" size={16} />
-          <Text style={styles.infoText}>{phones.join(' / ')}</Text>
+          <Text style={styles.infoText}>{phones.length > 0 ? phones.join(' / ') : 'No especificado'}</Text>
         </View>
       </View>
 
-      <Modal
-        visible={modalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setModalVisible(false)}
-      >
-        <View style={styles.modalBackground}>
-          <View style={styles.modalContainer}>
-            <Text style={styles.modalTitle}>Foto de la mascota</Text>
-            {tempImage ? (
-              <View style={styles.previewContainer}>
-                <Image
-                  source={{ uri: tempImage }}
-                  style={styles.previewCircle}
-                />
-                <View style={styles.buttonRow}>
-                  <TouchableOpacity
-                    style={[styles.actionButton, styles.confirmButton]}
-                    onPress={confirmImage}
-                  >
-                    <Text style={styles.confirmText}>Confirmar</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.actionButton, styles.cancelButton]}
-                    onPress={() => setTempImage(null)}
-                  >
-                    <Text style={styles.cancelText}>Cancelar</Text>
-                  </TouchableOpacity>
+      {/* Modal only shows in creation mode */}
+      {isCreationMode && (
+        <Modal
+          visible={modalVisible}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setModalVisible(false)}
+        >
+          <View style={styles.modalBackground}>
+            <View style={styles.modalContainer}>
+              <Text style={styles.modalTitle}>Foto de la mascota</Text>
+              {tempImage ? (
+                <View style={styles.previewContainer}>
+                  <Image
+                    source={{ uri: tempImage }}
+                    style={styles.previewCircle}
+                  />
+                  <View style={styles.buttonRow}>
+                    <TouchableOpacity
+                      style={[styles.actionButton, styles.confirmButton]}
+                      onPress={confirmImage}
+                    >
+                      <Text style={styles.confirmText}>Confirmar</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.actionButton, styles.cancelButton]}
+                      onPress={() => setTempImage(null)}
+                    >
+                      <Text style={styles.cancelText}>Cancelar</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
-              </View>
-            ) : (
-              <>                
-                <TouchableOpacity
-                  style={styles.optionButton}
-                  onPress={openImagePickerAsync}
-                >
-                  <Text style={styles.option}>Subir foto</Text>
-                </TouchableOpacity>
-                {petImage && (
+              ) : (
+                <>                
                   <TouchableOpacity
                     style={styles.optionButton}
-                    onPress={deleteImage}
+                    onPress={openImagePickerAsync}
                   >
-                    <Text style={[styles.option, { color: 'red' }]}>Suprimir foto actual</Text>
+                    <Text style={styles.option}>Subir foto</Text>
                   </TouchableOpacity>
-                )}
-                <TouchableOpacity
-                  style={styles.optionButton}
-                  onPress={() => setModalVisible(false)}
-                >
-                  <Text style={styles.option}>Cancelar</Text>
-                </TouchableOpacity>
-              </>
-            )}
+                  {petImage && (
+                    <TouchableOpacity
+                      style={styles.optionButton}
+                      onPress={deleteImage}
+                    >
+                      <Text style={[styles.option, { color: 'red' }]}>Suprimir foto actual</Text>
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity
+                    style={styles.optionButton}
+                    onPress={() => setModalVisible(false)}
+                  >
+                    <Text style={styles.option}>Cancelar</Text>
+                  </TouchableOpacity>
+                </>
+              )}
+            </View>
           </View>
-        </View>
-      </Modal>
+        </Modal>
+      )}
     </View>
   );
 };
@@ -207,6 +309,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
+    position: 'relative',
+  },
+  lockedPhotoCircle: {
+    opacity: 0.9,
+  },
+  lockOverlay: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    borderRadius: 10,
+    padding: 2,
   },
   nameText: {
     fontSize: 14,

@@ -1,6 +1,6 @@
 import { AuthStorage } from './authStorage';
 
-const API_BASE_URL = 'http://192.168.100.10:3000/api';
+const API_BASE_URL = 'http://172.16.5.247:3000/api';
 
 interface ApiResponse<T = any> {
   success: boolean;

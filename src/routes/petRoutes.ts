@@ -1,6 +1,6 @@
 import express from 'express';
-import petController from '../controllers/petController';
-import { authMiddleware } from '../Middleware/AuthMiddleware';
+import petController from '../controllers/petController.js';
+import { authMiddleware } from '../Middleware/AuthMiddleware.js';
 
 const router = express.Router();
 

@@ -68,11 +68,21 @@ export default function HomeScreen() {
           breed: pet.breed,
           conditions: pet.conditions || [],
           phones: pet.contacts || [],
-          image: pet.image,
+          image: pet.image, // This will be the base64 string from database or null
           color: pet.cardColor || '#a259ff'
         }));
         
         setPets(formattedPets);
+        console.log('Loaded pets:', formattedPets.length);
+        
+        // Log image data for debugging
+        formattedPets.forEach((pet, index) => {
+          if (pet.image) {
+            console.log(`Pet ${index + 1} (${pet.name}) has image:`, pet.image.substring(0, 50) + '...');
+          } else {
+            console.log(`Pet ${index + 1} (${pet.name}) has no image`);
+          }
+        });
       } else if (response.error) {
         if (response.error.includes('expirada')) {
           Alert.alert(
@@ -157,6 +167,7 @@ export default function HomeScreen() {
                 conditions={item.conditions}
                 phones={item.phones}
                 image={item.image}
+                isCreationMode={false} // This is the key - locked mode in homepage
               />
             )}
           />
