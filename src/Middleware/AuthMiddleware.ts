@@ -45,7 +45,7 @@ const googleRegisterOrLogin = async (req: Request, res: Response): Promise<void>
   }
 };
 
-// Middleware de autenticación JWT mejorado
+
 const authMiddleware = (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
   const authHeader = req.header('Authorization');
   
@@ -54,7 +54,7 @@ const authMiddleware = (req: AuthenticatedRequest, res: Response, next: NextFunc
     return;
   }
 
-  const token = authHeader.substring(7); // Remove 'Bearer ' prefix
+  const token = authHeader.substring(7); 
 
   try {
     const verified = jwt.verify(token, JWT_SECRET) as any;

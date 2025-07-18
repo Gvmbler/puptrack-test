@@ -39,10 +39,64 @@ const CardCreation = () => {
       Alert.alert('Error', 'Por favor seleccione un color para la tarjeta');
       return;
     }
-
+  
     setLoading(true);
-
+  
     try {
+      let uploadedImageUrl: string | undefined = undefined;
+  
+      // 1. Upload image if one is selected
+      if (selectedImage) {
+        console.log('Uploading image:', selectedImage);
+        
+        const formData = new FormData();
+        
+        const filename = selectedImage.split('/').pop() || 'image.jpg';
+        const match = /\.(\w+)$/.exec(filename);
+        const ext = match?.[1] || 'jpg';
+        const type = `image/${ext}`;
+  
+        formData.append('image', {
+          uri: selectedImage,
+          name: filename,
+          type,
+        } as any);
+  
+        // Get auth token for upload
+        const token = await apiClient.getAuthToken();
+        
+        const uploadUrl = `http://${process.env.EXPO_PUBLIC_API_SERVER_IP || '192.168.1.44'}:3000/api/upload`;
+        console.log('Upload URL:', uploadUrl);
+        
+        const response = await fetch(uploadUrl, {
+          method: 'POST',
+          body: formData,
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            // Don't set Content-Type for FormData, let the browser set it
+          },
+        });
+  
+        const responseText = await response.text();
+        console.log('Upload response:', responseText);
+        
+        let json;
+        try {
+          json = JSON.parse(responseText);
+        } catch (parseError) {
+          console.error('Failed to parse response as JSON:', responseText);
+          throw new Error('Server returned invalid response');
+        }
+        
+        if (!response.ok || !json.url) {
+          throw new Error(json.error || 'Error al subir imagen');
+        }
+        
+        uploadedImageUrl = json.url;
+        console.log('Image uploaded successfully to:', uploadedImageUrl);
+      }
+  
+      // 2. Create pet with URL
       const petData = {
         name: params.name,
         gender: params.sexo,
@@ -51,12 +105,14 @@ const CardCreation = () => {
         conditions: params.conditions ? String(params.conditions).split(' ') : [],
         contacts: params.contacts ? String(params.contacts).split('/') : [],
         cardColor: selectedColor,
-        image: selectedImage, // This can be undefined, which is fine
+        image: uploadedImageUrl, // Can be undefined
       };
-
-      const response = await apiClient.createPet(petData);
-
-      if (response.success) {
+  
+      console.log('Creating pet with data:', petData);
+      
+      const response2 = await apiClient.createPet(petData);
+  
+      if (response2.success) {
         Alert.alert(
           'Éxito',
           'La tarjeta ha sido creada y guardada exitosamente',
@@ -70,11 +126,11 @@ const CardCreation = () => {
           ]
         );
       } else {
-        Alert.alert('Error', response.error || 'Hubo un error al guardar los datos. Por favor intente nuevamente.');
+        Alert.alert('Error', response2.error || 'Hubo un error al guardar los datos.');
       }
-    } catch (error) {
-      console.error('Error saving pet data:', error);
-      Alert.alert('Error', 'Hubo un error al guardar los datos. Por favor intente nuevamente.');
+    } catch (error: any) {
+      console.error('Error:', error);
+      Alert.alert('Error', error.message || 'Hubo un error al guardar los datos o subir la imagen.');
     } finally {
       setLoading(false);
     }

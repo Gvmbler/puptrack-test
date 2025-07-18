@@ -9,9 +9,7 @@ const AuthScreen = () => {
   const { login, loginWithPhone, register, registerWithPhone, isLoading, isAuthenticated } = useAuth();
   
   const [isLogin, setIsLogin] = useState(true);
-  const [usePhone, setUsePhone] = useState(false);
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
+  const [identifier, setIdentifier] = useState(''); // Combined email/phone field
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -33,26 +31,37 @@ const AuthScreen = () => {
     );
   }
 
+  const isValidEmail = (email: string) => {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  };
+
+  const isValidPhone = (phone: string) => {
+    return /^\+?[\d\s\-\(\)]{10,}$/.test(phone);
+  };
+
+  const isValidPassword = (password: string) => {
+    return password.length >= 8 && /\d/.test(password);
+  };
+
   const validateInputs = () => {
+    if (!identifier.trim()) {
+      Alert.alert('Error', 'Ingresa tu email o número de teléfono.');
+      return false;
+    }
+
+    if (!isValidEmail(identifier) && !isValidPhone(identifier)) {
+      Alert.alert('Error', 'Ingresa un email válido o número de teléfono válido');
+      return false;
+    }
+
+    if (!password) {
+      Alert.alert('Error', 'Ingresa tu contraseña');
+      return false;
+    }
+
     if (!isLogin) {
-      if (!usePhone) {
-        if (!email) {
-          Alert.alert('Error', 'Ingresa el correo electrónico.');
-          return false;
-        }
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-          Alert.alert('Error', 'Ingresa un correo válido');
-          return false;
-        }
-      } else {
-        if (!phone) {
-          Alert.alert('Error', 'Ingresa el número telefónico.');
-          return false;
-        }
-      }
-      
-      if (!password || !confirmPassword) {
-        Alert.alert('Error', 'Ingresa ambas contraseñas');
+      if (!confirmPassword) {
+        Alert.alert('Error', 'Confirma tu contraseña');
         return false;
       }
       
@@ -60,25 +69,9 @@ const AuthScreen = () => {
         Alert.alert('Error', 'Las contraseñas no coinciden');
         return false;
       }
-    } else {
-      if (!usePhone) {
-        if (!email) {
-          Alert.alert('Error', 'Ingresa el correo electrónico.');
-          return false;
-        }
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-          Alert.alert('Error', 'Ingresa un correo válido');
-          return false;
-        }
-      } else {
-        if (!phone) {
-          Alert.alert('Error', 'Ingresa el número telefónico.');
-          return false;
-        }
-      }
-      
-      if (!password) {
-        Alert.alert('Error', 'Ingresa tu contraseña');
+
+      if (!isValidPassword(password)) {
+        Alert.alert('Error', 'La contraseña debe tener al menos 8 caracteres y contener al menos un número');
         return false;
       }
     }
@@ -93,18 +86,19 @@ const AuthScreen = () => {
     
     try {
       let result;
+      const isEmail = isValidEmail(identifier);
       
       if (isLogin) {
-        if (usePhone) {
-          result = await loginWithPhone(phone, password);
+        if (isEmail) {
+          result = await login(identifier, password);
         } else {
-          result = await login(email, password);
+          result = await loginWithPhone(identifier, password);
         }
       } else {
-        if (usePhone) {
-          result = await registerWithPhone(phone, password);
+        if (isEmail) {
+          result = await register(identifier, password);
         } else {
-          result = await register(email, password);
+          result = await registerWithPhone(identifier, password);
         }
       }
 
@@ -150,25 +144,16 @@ const AuthScreen = () => {
         </TouchableOpacity>
       </View>
 
-      {/* Toggle Email / Phone */}
-      <View style={styles.toggleRow}>
-        <TouchableOpacity onPress={() => setUsePhone(false)} style={[styles.toggleOption, !usePhone && styles.activeOption]}>
-          <Text style={!usePhone ? styles.activeText : styles.inactiveText}>E-mail</Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={() => setUsePhone(true)} style={[styles.toggleOption, usePhone && styles.activeOption]}>
-          <Text style={usePhone ? styles.activeText : styles.inactiveText}>Numero de Telefono</Text>
-        </TouchableOpacity>
-      </View>
-
       {/* Email or Phone Field */}
       <TextInput
-        placeholder={usePhone ? 'Número de Teléfono' : 'E-mail'}
+        placeholder="Email o número de teléfono"
         placeholderTextColor="#999"
-        keyboardType={usePhone ? 'phone-pad' : 'email-address'}
+        keyboardType="default"
         style={styles.input}
-        value={usePhone ? phone : email}
-        onChangeText={usePhone ? setPhone : setEmail}
+        value={identifier}
+        onChangeText={setIdentifier}
         editable={!loading}
+        autoCapitalize="none"
       />
 
       {/* Password */}
@@ -188,20 +173,26 @@ const AuthScreen = () => {
       </View>
 
       {!isLogin && (
-        <View style={styles.passwordContainer}>
-          <TextInput
-            placeholder="Confirmar contraseña"
-            placeholderTextColor="#999"
-            secureTextEntry={!showConfirmPassword}
-            style={styles.inputPassword}
-            value={confirmPassword}
-            onChangeText={setConfirmPassword}
-            editable={!loading}
-          />
-          <TouchableOpacity onPress={() => setShowConfirmPassword(!showConfirmPassword)}>
-            <MaterialIcons name={showConfirmPassword ? 'visibility' : 'visibility-off'} size={20} color="#999" />
-          </TouchableOpacity>
-        </View>
+        <>
+          <View style={styles.passwordContainer}>
+            <TextInput
+              placeholder="Confirmar contraseña"
+              placeholderTextColor="#999"
+              secureTextEntry={!showConfirmPassword}
+              style={styles.inputPassword}
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              editable={!loading}
+            />
+            <TouchableOpacity onPress={() => setShowConfirmPassword(!showConfirmPassword)}>
+              <MaterialIcons name={showConfirmPassword ? 'visibility' : 'visibility-off'} size={20} color="#999" />
+            </TouchableOpacity>
+          </View>
+          
+          <Text style={styles.passwordRequirements}>
+            La contraseña debe tener al menos 8 caracteres y contener al menos un número
+          </Text>
+        </>
       )}
 
       {/* Forgot Password (Login) */}
@@ -276,27 +267,6 @@ const styles = StyleSheet.create({
   tabTextInactive: {
     color: '#aaa',
   },
-  toggleRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    marginBottom: 20,
-  },
-  toggleOption: {
-    paddingVertical: 10,
-    paddingHorizontal: 15,
-    borderBottomWidth: 2,
-    borderColor: 'transparent',
-  },
-  activeOption: {
-    borderColor: '#8A2BE2',
-  },
-  activeText: {
-    color: '#8A2BE2',
-    fontWeight: 'bold',
-  },
-  inactiveText: {
-    color: '#aaa',
-  },
   input: {
     borderBottomWidth: 1,
     borderBottomColor: '#ccc',
@@ -316,6 +286,12 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 8,
     fontSize: 16,
+  },
+  passwordRequirements: {
+    fontSize: 12,
+    color: '#666',
+    marginBottom: 20,
+    textAlign: 'center',
   },
   forgotPassword: {
     color: '#4F90F7',

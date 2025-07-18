@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { View, Text, FlatList, TouchableOpacity, Switch, StyleSheet, ActivityIndicator, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
+import { MaterialIcons } from '@expo/vector-icons';
 import PetCard from '../components/PetCard';
 import { apiClient } from '../../src/Utils/apiClient';
 import { useAuth } from '../../contexts/AuthContext';
@@ -26,6 +27,8 @@ export default function HomeScreen() {
   const [pets, setPets] = useState<Pet[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [connectionError, setConnectionError] = useState<string | null>(null);
   
   const toggleSwitch = () => setIsEnabled(prev => !prev);
 
@@ -53,11 +56,59 @@ export default function HomeScreen() {
     }
   };
 
+  const handleLogout = async () => {
+    Alert.alert(
+      'Cerrar sesión',
+      '¿Estás seguro de que quieres cerrar sesión?',
+      [
+        {
+          text: 'Cancelar',
+          style: 'cancel',
+        },
+        {
+          text: 'Cerrar sesión',
+          style: 'destructive',
+          onPress: async () => {
+            setLoggingOut(true);
+            try {
+              await logout();
+              router.replace('/');
+            } catch (error) {
+              console.error('Error during logout:', error);
+              Alert.alert('Error', 'Hubo un problema al cerrar sesión');
+            } finally {
+              setLoggingOut(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const testConnection = async () => {
+    console.log('Testing API connection...');
+    const result = await apiClient.testConnection();
+    if (result.success) {
+      console.log('Connection test successful:', result.data);
+      setConnectionError(null);
+    } else {
+      console.error('Connection test failed:', result.error);
+      setConnectionError(result.error || 'Connection failed');
+    }
+  };
+
   const fetchPets = async (showLoading = true) => {
     if (showLoading) setLoading(true);
+    setConnectionError(null);
     
     try {
+      // First test the connection
+      await testConnection();
+      
+      console.log('Fetching user pets...');
       const response = await apiClient.getUserPets();
+      
+      console.log('API Response:', response);
       
       if (response.success && response.data?.pets) {
         const formattedPets: Pet[] = response.data.pets.map((pet: any) => ({
@@ -68,7 +119,7 @@ export default function HomeScreen() {
           breed: pet.breed,
           conditions: pet.conditions || [],
           phones: pet.contacts || [],
-          image: pet.image, // This will be the base64 string from database or null
+          image: pet.image, // This will be the URL string from database or null
           color: pet.cardColor || '#a259ff'
         }));
         
@@ -84,6 +135,9 @@ export default function HomeScreen() {
           }
         });
       } else if (response.error) {
+        console.error('API Error:', response.error);
+        setConnectionError(response.error);
+        
         if (response.error.includes('expirada')) {
           Alert.alert(
             'Sesión expirada',
@@ -104,7 +158,9 @@ export default function HomeScreen() {
       }
     } catch (error) {
       console.error('Error fetching pets:', error);
-      Alert.alert('Error', 'Hubo un problema al cargar las mascotas');
+      const errorMessage = error instanceof Error ? error.message : 'Hubo un problema al cargar las mascotas';
+      setConnectionError(errorMessage);
+      Alert.alert('Error', errorMessage);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -136,13 +192,51 @@ export default function HomeScreen() {
       <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
         <ActivityIndicator size="large" color="#a259ff" />
         <Text style={{ marginTop: 10, color: '#666' }}>Cargando mascotas...</Text>
+        {connectionError && (
+          <View style={styles.errorContainer}>
+            <Text style={styles.errorText}>Error de conexión:</Text>
+            <Text style={styles.errorDetails}>{connectionError}</Text>
+            <TouchableOpacity 
+              style={styles.retryButton} 
+              onPress={() => fetchPets()}
+            >
+              <Text style={styles.retryButtonText}>Reintentar</Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
     );
   }
 
   return (
     <View style={styles.container}>
-      <Text style={styles.greeting}>Hola, {getUserName()}</Text>
+      {/* Header with greeting and logout button */}
+      <View style={styles.header}>
+        <Text style={styles.greeting}>Hola, {getUserName()}</Text>
+        <TouchableOpacity
+          style={styles.logoutButton}
+          onPress={handleLogout}
+          disabled={loggingOut}
+          activeOpacity={0.7}
+        >
+          {loggingOut ? (
+            <ActivityIndicator size="small" color="#666" />
+          ) : (
+            <MaterialIcons name="logout" size={24} color="#666" />
+          )}
+        </TouchableOpacity>
+      </View>
+
+      {connectionError && (
+        <View style={styles.connectionErrorBanner}>
+          <Text style={styles.connectionErrorText}>
+            Problema de conexión: {connectionError}
+          </Text>
+          <TouchableOpacity onPress={() => fetchPets()}>
+            <Text style={styles.retryText}>Reintentar</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {pets.length > 0 ? (
         <>
@@ -222,12 +316,87 @@ const styles = StyleSheet.create({
     backgroundColor: '#f9f7ff',
     paddingHorizontal: 20
   },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 30,
+    marginBottom: 20,
+  },
   greeting: {
     fontSize: 32,
-    marginTop: 30,
     fontWeight: 'bold',
-    marginBottom: 20,
-    alignSelf: 'center'
+    color: '#333',
+    flex: 1,
+  },
+  logoutButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#fff',
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+    borderWidth: 1,
+    borderColor: '#f0f0f0',
+  },
+  connectionErrorBanner: {
+    backgroundColor: '#ffebee',
+    borderColor: '#f44336',
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  connectionErrorText: {
+    color: '#d32f2f',
+    fontSize: 14,
+    flex: 1,
+  },
+  retryText: {
+    color: '#1976d2',
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  errorContainer: {
+    marginTop: 20,
+    padding: 20,
+    backgroundColor: '#ffebee',
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  errorText: {
+    color: '#d32f2f',
+    fontSize: 16,
+    fontWeight: 'bold',
+    marginBottom: 8,
+  },
+  errorDetails: {
+    color: '#d32f2f',
+    fontSize: 14,
+    textAlign: 'center',
+    marginBottom: 16,
+  },
+  retryButton: {
+    backgroundColor: '#1976d2',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 20,
+  },
+  retryButtonText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: 'bold',
   },
   petList: {
     height: 220

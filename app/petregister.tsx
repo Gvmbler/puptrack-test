@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import DateTimePicker from '@react-native-community/datetimepicker';
 
 const formatPhoneNumber = (text: string) => {
   // Remove all non-numeric characters
@@ -32,6 +33,13 @@ const formatPhoneNumber = (text: string) => {
   }
 };
 
+const formatDate = (date: Date): string => {
+  const day = date.getDate().toString().padStart(2, '0');
+  const month = (date.getMonth() + 1).toString().padStart(2, '0');
+  const year = date.getFullYear();
+  return `${day}/${month}/${year}`;
+};
+
 const petregister = () => {
   const router = useRouter();
   const [name, setName] = useState('');
@@ -44,7 +52,11 @@ const petregister = () => {
   const [conditions, setConditions] = useState<string[]>([]);
   const [newCondition, setNewCondition] = useState('');
   const [contacts, setContacts] = useState<string[]>(['']);
-  const [birthday, setBirthday] = useState('');
+  
+  // Birthday state
+  const [birthday, setBirthday] = useState<Date>(new Date());
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [isBirthdaySelected, setIsBirthdaySelected] = useState(false);
 
   useEffect(() => {
     const fetchBreeds = async () => {
@@ -91,6 +103,24 @@ const petregister = () => {
     b.name.toLowerCase().includes(breedSearch.toLowerCase())
   );
 
+  const handleDateChange = (event: any, selectedDate?: Date) => {
+    if (Platform.OS === 'android') {
+      setShowDatePicker(false);
+    }
+    
+    if (event.type === 'dismissed') {
+      return;
+    }
+    
+    if (selectedDate) {
+      setBirthday(selectedDate);
+      setIsBirthdaySelected(true);
+      if (Platform.OS === 'ios') {
+        setShowDatePicker(false);
+      }
+    }
+  };
+
   const addCondition = () => {
     if (conditions.length >= 3) {
       Alert.alert('Límite alcanzado', 'Máximo 3 condiciones');
@@ -134,8 +164,8 @@ const petregister = () => {
       Alert.alert('Error', 'Por favor seleccione el sexo de la mascota');
       return;
     }
-    if (!birthday) {
-      Alert.alert('Error', 'Por favor ingrese la fecha de nacimiento');
+    if (!isBirthdaySelected) {
+      Alert.alert('Error', 'Por favor seleccione la fecha de nacimiento');
       return;
     }
     if (!selectedBreed) {
@@ -150,7 +180,7 @@ const petregister = () => {
       params: {
         name,
         sexo,
-        birthday,
+        birthday: formatDate(birthday),
         breed: selectedBreed,
         conditions: conditions.join(' '),
         contacts: validContacts.join('/'),
@@ -197,12 +227,74 @@ const petregister = () => {
         </View>
 
         <Text style={styles.sectionTitle}>Cumpleaños</Text>
-        <TextInput 
-          style={styles.input} 
-          placeholder="17/07/2025"
-          value={birthday}
-          onChangeText={setBirthday}
-        />
+        <TouchableOpacity
+          style={styles.datePickerButton}
+          onPress={() => setShowDatePicker(true)}
+        >
+          <View style={styles.datePickerContent}>
+            <Ionicons name="calendar-outline" size={20} color="#8136D4" />
+            <Text style={[
+              styles.datePickerText,
+              !isBirthdaySelected && styles.placeholderText
+            ]}>
+              {isBirthdaySelected ? formatDate(birthday) : 'Seleccionar fecha de nacimiento'}
+            </Text>
+            <Ionicons name="chevron-down" size={18} color="#555" />
+          </View>
+        </TouchableOpacity>
+
+        {showDatePicker && (
+          <Modal
+            visible={showDatePicker}
+            transparent={true}
+            animationType="slide"
+            onRequestClose={() => setShowDatePicker(false)}
+          >
+            <View style={styles.dateModalBackground}>
+              <View style={styles.dateModalContent}>
+                <View style={styles.dateModalHeader}>
+                  <Text style={styles.dateModalTitle}>Seleccionar Fecha de Nacimiento</Text>
+                  <TouchableOpacity
+                    style={styles.dateModalCloseButton}
+                    onPress={() => setShowDatePicker(false)}
+                  >
+                    <Ionicons name="close" size={24} color="#666" />
+                  </TouchableOpacity>
+                </View>
+                
+                <DateTimePicker
+                  value={birthday}
+                  mode="date"
+                  display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                  onChange={handleDateChange}
+                  maximumDate={new Date()}
+                  minimumDate={new Date(1990, 0, 1)}
+                  style={styles.datePicker}
+                />
+                
+                {Platform.OS === 'ios' && (
+                  <View style={styles.dateModalButtons}>
+                    <TouchableOpacity
+                      style={[styles.dateModalButton, styles.cancelButton]}
+                      onPress={() => setShowDatePicker(false)}
+                    >
+                      <Text style={styles.cancelButtonText}>Cancelar</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.dateModalButton, styles.confirmButton]}
+                      onPress={() => {
+                        setIsBirthdaySelected(true);
+                        setShowDatePicker(false);
+                      }}
+                    >
+                      <Text style={styles.confirmButtonText}>Confirmar</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
+            </View>
+          </Modal>
+        )}
 
         <Text style={styles.sectionTitle}>Raza</Text>
         <View style={styles.pickerContainer}>
@@ -210,7 +302,12 @@ const petregister = () => {
             onPress={() => setBreedsModalVisible(true)}
             style={styles.pickerPlaceholder}
           >
-            <Text>{selectedBreed || 'Selecciona una raza'}</Text>
+            <Text style={[
+              styles.pickerText,
+              !selectedBreed && styles.placeholderText
+            ]}>
+              {selectedBreed || 'Selecciona una raza'}
+            </Text>
             <Ionicons name="chevron-down" size={18} color="#555" />
           </TouchableOpacity>
         </View>
@@ -388,6 +485,7 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: 'bold',
     marginBottom: 10,
+    color: '#333',
   },
   row: {
     flexDirection: 'row',
@@ -404,6 +502,110 @@ const styles = StyleSheet.create({
     borderBottomColor: '#ccc',
     paddingVertical: 8,
     marginBottom: 16,
+    fontSize: 16,
+  },
+  datePickerButton: {
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 12,
+    backgroundColor: '#fff',
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 1,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  datePickerContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+  },
+  datePickerText: {
+    flex: 1,
+    fontSize: 16,
+    marginLeft: 12,
+    color: '#333',
+  },
+  placeholderText: {
+    color: '#999',
+  },
+  pickerText: {
+    fontSize: 16,
+    color: '#333',
+  },
+  dateModalBackground: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  dateModalContent: {
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    padding: 20,
+    margin: 20,
+    maxWidth: 350,
+    width: '90%',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  dateModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  dateModalTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#8136D4',
+    flex: 1,
+  },
+  dateModalCloseButton: {
+    padding: 4,
+  },
+  datePicker: {
+    alignSelf: 'center',
+    marginVertical: 10,
+  },
+  dateModalButtons: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 20,
+    gap: 12,
+  },
+  dateModalButton: {
+    flex: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    borderRadius: 25,
+    alignItems: 'center',
+  },
+  cancelButton: {
+    backgroundColor: '#f0f0f0',
+  },
+  confirmButton: {
+    backgroundColor: '#8136D4',
+  },
+  cancelButtonText: {
+    color: '#666',
+    fontWeight: '600',
+    fontSize: 16,
+  },
+  confirmButtonText: {
+    color: '#fff',
+    fontWeight: '600',
+    fontSize: 16,
   },
   smallText: { 
     marginBottom: 8, 

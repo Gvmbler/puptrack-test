@@ -45,7 +45,16 @@ const PetCard: React.FC<PetCardProps> = ({
   // Initialize pet image when component mounts or image prop changes
   useEffect(() => {
     if (image) {
-      setPetImage(image);
+      // Check if it's a blob URL or other valid image URL
+      if (image.startsWith('http://') || image.startsWith('https://') || image.startsWith('blob:')) {
+        setPetImage(image);
+      } else if (image.startsWith('file://') || image.startsWith('content://')) {
+        // Mobile file URI
+        setPetImage(image);
+      } else {
+        // Fallback to default if image format is not recognized
+        setPetImage(isCreationMode ? null : defaultPetImage);
+      }
     } else if (!isCreationMode) {
       // In view mode, use default image if no image is provided
       setPetImage(defaultPetImage);
@@ -110,19 +119,6 @@ const PetCard: React.FC<PetCardProps> = ({
 
   const getImageSource = () => {
     if (petImage) {
-      // Check if it's a base64 image from database
-      if (petImage.startsWith('data:image/')) {
-        return { uri: petImage };
-      }
-      // Check if it's a file URI from image picker
-      if (petImage.startsWith('file://') || petImage.startsWith('content://')) {
-        return { uri: petImage };
-      }
-      // Check if it's a regular URL
-      if (petImage.startsWith('http://') || petImage.startsWith('https://')) {
-        return { uri: petImage };
-      }
-      // Fallback to treating it as a URI
       return { uri: petImage };
     }
     return null;
