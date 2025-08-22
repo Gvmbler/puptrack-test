@@ -11,8 +11,9 @@ import {
   Platform,
   ActivityIndicator,
   Alert,
+  FlatList,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
@@ -49,6 +50,13 @@ const User = () => {
     fetchUserData();
   }, []);
 
+  // Auto-refresh when screen comes into focus
+  useFocusEffect(
+    useCallback(() => {
+      fetchUserData();
+    }, [])
+  );
+
   const fetchUserData = async () => {
     setLoading(true);
     try {
@@ -58,10 +66,17 @@ const User = () => {
         setUserPets(petsResponse.data.pets);
       }
 
-      // TODO: Fetch missing reports and sighted reports
-      // These would be new API endpoints
-      // const missingResponse = await apiClient.getUserMissingReports();
-      // const sightedResponse = await apiClient.getUserSightedReports();
+      // Fetch missing reports (user's own pets)
+      const missingResponse = await apiClient.getUserMissingReports();
+      if (missingResponse.success && missingResponse.data?.reports) {
+        setMissingReports(missingResponse.data.reports);
+      }
+
+      // Fetch sighted reports (other users' pets)
+      const sightedResponse = await apiClient.getUserSightedReports();
+      if (sightedResponse.success && sightedResponse.data?.reports) {
+        setSightedReports(sightedResponse.data.reports);
+      }
       
     } catch (error) {
       console.error('Error fetching user data:', error);
@@ -158,6 +173,15 @@ const User = () => {
     return 'Usuario';
   };
 
+  const formatReportDate = (dateString: string) => {
+    const date = new Date(dateString);
+    return date.toLocaleDateString('es-ES', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric'
+    });
+  };
+
   const handleMenuPress = () => {
     setMenuVisible(true);
   };
@@ -224,16 +248,33 @@ const User = () => {
         <Text style={styles.sectionTitle}>Mascotas perdidas</Text>
         <View style={styles.reportsContainer}>
           {missingReports.length > 0 ? (
-            missingReports.map((report, index) => (
-              <TouchableOpacity 
-                key={index} 
-                style={styles.reportCard}
-                onPress={() => router.push(`/report/${report.id}`)}
-              >
-                <Text style={styles.reportTitle}>{report.title}</Text>
-                <Text style={styles.reportDate}>{report.date}</Text>
-              </TouchableOpacity>
-            ))
+            <FlatList
+              data={missingReports}
+              renderItem={({ item }) => (
+                <TouchableOpacity 
+                  style={[styles.reportCard, styles.carouselCard]}
+                  onPress={() => router.push(`/report/${item.id}`)}
+                >
+                  <View style={styles.reportHeader}>
+                    <Text style={styles.reportTitle}>{item.title}</Text>
+                    <Text style={styles.reportStatus}>{item.status}</Text>
+                  </View>
+                  <Text style={styles.reportDate}>{formatReportDate(item.date)}</Text>
+                  <Text style={styles.reportLocation}>{item.location}</Text>
+                  {item.images && item.images.length > 0 && (
+                    <Image 
+                      source={{ uri: item.images[0] }} 
+                      style={styles.reportImage}
+                      resizeMode="cover"
+                    />
+                  )}
+                </TouchableOpacity>
+              )}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyExtractor={(item, index) => index.toString()}
+              contentContainerStyle={styles.carouselContainer}
+            />
           ) : (
             <Text style={styles.emptyText}>No hay reportes de mascotas perdidas</Text>
           )}
@@ -248,8 +289,19 @@ const User = () => {
                 style={styles.reportCard}
                 onPress={() => router.push(`/report/${report.id}`)}
               >
-                <Text style={styles.reportTitle}>{report.title}</Text>
-                <Text style={styles.reportDate}>{report.date}</Text>
+                <View style={styles.reportHeader}>
+                  <Text style={styles.reportTitle}>{report.title}</Text>
+                  <Text style={styles.reportStatus}>{report.status}</Text>
+                </View>
+                <Text style={styles.reportDate}>{formatReportDate(report.date)}</Text>
+                <Text style={styles.reportLocation}>{report.location}</Text>
+                {report.images && report.images.length > 0 && (
+                  <Image 
+                    source={{ uri: report.images[0] }} 
+                    style={styles.reportImage}
+                    resizeMode="cover"
+                  />
+                )}
               </TouchableOpacity>
             ))
           ) : (
@@ -505,11 +557,43 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
   },
+  reportHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  reportStatus: {
+    fontSize: 12,
+    color: '#6A0DAD',
+    fontWeight: '500',
+    textTransform: 'capitalize',
+  },
+  reportLocation: {
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 8,
+  },
+  reportImage: {
+    width: '100%',
+    height: 120,
+    borderRadius: 8,
+    marginTop: 8,
+  },
   emptyText: {
     fontSize: 16,
     color: '#999',
     textAlign: 'center',
     fontStyle: 'italic',
+  },
+  carouselCard: {
+    width: width * 0.8,
+    marginRight: 15,
+    marginBottom: 0,
+  },
+  carouselContainer: {
+    paddingHorizontal: 20,
+    paddingVertical: 10,
   },
   modalBackground: {
     flex: 1,

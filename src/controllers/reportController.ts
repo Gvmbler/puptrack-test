@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { sql, pool, poolConnect } from '../db.js';
+import { sql, getDatabasePool } from '../db.js';
 
 interface AuthenticatedRequest extends Request {
   user?: { email: string };
@@ -8,7 +8,7 @@ interface AuthenticatedRequest extends Request {
 const createReport = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   console.log('Creating report with data:', req.body);
   
-  const { petId, type, petType, date, location, description, images, status = 'active' } = req.body;
+  const { petId, type, petType, date, location, description, images, status = 'active', isPetOwner = false } = req.body;
   const userEmail = req.user?.email;
 
   if (!userEmail) {
@@ -17,7 +17,7 @@ const createReport = async (req: AuthenticatedRequest, res: Response): Promise<v
   }
 
   try {
-    await poolConnect;
+    const pool = await getDatabasePool();
 
     // Get user ID from email
     const userResult = await pool.request()
@@ -31,7 +31,7 @@ const createReport = async (req: AuthenticatedRequest, res: Response): Promise<v
 
     const userId = userResult.recordset[0].id_user;
 
-    // Insert report into database
+    // Insert report into database with proper categorization
     const result = await pool.request()
       .input('petId', sql.Int, petId || null)
       .input('type', sql.VarChar, type)
@@ -42,10 +42,11 @@ const createReport = async (req: AuthenticatedRequest, res: Response): Promise<v
       .input('images', sql.VarChar, JSON.stringify(images || []))
       .input('status', sql.VarChar, status)
       .input('userId', sql.Int, userId)
+      .input('isPetOwner', sql.Bit, isPetOwner)
       .query(`
-        INSERT INTO Reports (pet_id, type, pet_type, date, location, description, images, status, user_id, created_at)
-        OUTPUT INSERTED.id
-        VALUES (@petId, @type, @petType, @date, @location, @description, @images, @status, @userId, GETDATE())
+        INSERT INTO Reports (pet_id, type, pet_type, date, location, description, images, status, user_id, is_own_pet, created_at)
+        VALUES (@petId, @type, @petType, @date, @location, @description, @images, @status, @userId, @isPetOwner, GETDATE());
+        SELECT SCOPE_IDENTITY() as id;
       `);
 
     const reportId = result.recordset[0].id;
@@ -72,7 +73,7 @@ const createReport = async (req: AuthenticatedRequest, res: Response): Promise<v
 
 const getAllReports = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
-    await poolConnect;
+    const pool = await getDatabasePool();
 
     const result = await pool.request()
       .query(`
@@ -83,7 +84,7 @@ const getAllReports = async (req: AuthenticatedRequest, res: Response): Promise<
         ORDER BY r.created_at DESC
       `);
 
-    const reports = result.recordset.map(report => ({
+    const reports = result.recordset.map((report: any) => ({
       id: report.id.toString(),
       petId: report.pet_id,
       type: report.type,
@@ -115,7 +116,7 @@ const getUserReports = async (req: AuthenticatedRequest, res: Response): Promise
   }
 
   try {
-    await poolConnect;
+    const pool = await getDatabasePool();
 
     // Get user ID from email
     const userResult = await pool.request()
@@ -138,7 +139,7 @@ const getUserReports = async (req: AuthenticatedRequest, res: Response): Promise
         ORDER BY created_at DESC
       `);
 
-    const reports = reportsResult.recordset.map(report => ({
+    const reports = reportsResult.recordset.map((report: any) => ({
       id: report.id.toString(),
       petId: report.pet_id,
       type: report.type,
@@ -168,7 +169,7 @@ const getUserMissingReports = async (req: AuthenticatedRequest, res: Response): 
   }
 
   try {
-    await poolConnect;
+    const pool = await getDatabasePool();
 
     const userResult = await pool.request()
       .input('email', sql.VarChar, userEmail)
@@ -184,20 +185,25 @@ const getUserMissingReports = async (req: AuthenticatedRequest, res: Response): 
     const reportsResult = await pool.request()
       .input('userId', sql.Int, userId)
       .query(`
-        SELECT * FROM Reports 
-        WHERE user_id = @userId AND type = 'missing'
-        ORDER BY created_at DESC
+        SELECT r.*, p.nom as pet_name, p.raza as pet_breed
+        FROM Reports r
+        LEFT JOIN Perro p ON r.pet_id = p.id
+        WHERE r.user_id = @userId AND r.is_own_pet = 1 AND r.type = 'missing'
+        ORDER BY r.created_at DESC
       `);
 
-    const reports = reportsResult.recordset.map(report => ({
+    const reports = reportsResult.recordset.map((report: any) => ({
       id: report.id.toString(),
-      title: `${report.pet_type} perdido - ${report.location}`,
+      title: `${report.pet_name || report.pet_type} perdido - ${report.location}`,
       date: report.date,
       location: report.location,
       description: report.description,
       images: report.images ? JSON.parse(report.images) : [],
       status: report.status,
-      createdAt: report.created_at
+      petName: report.pet_name,
+      petBreed: report.pet_breed,
+      createdAt: report.created_at,
+      type: 'missing'
     }));
 
     res.json({ reports });
@@ -217,7 +223,7 @@ const getUserSightedReports = async (req: AuthenticatedRequest, res: Response): 
   }
 
   try {
-    await poolConnect;
+    const pool = await getDatabasePool();
 
     const userResult = await pool.request()
       .input('email', sql.VarChar, userEmail)
@@ -238,7 +244,7 @@ const getUserSightedReports = async (req: AuthenticatedRequest, res: Response): 
         ORDER BY created_at DESC
       `);
 
-    const reports = reportsResult.recordset.map(report => ({
+    const reports = reportsResult.recordset.map((report: any) => ({
       id: report.id.toString(),
       title: `${report.pet_type} avistado - ${report.location}`,
       date: report.date,
@@ -246,7 +252,8 @@ const getUserSightedReports = async (req: AuthenticatedRequest, res: Response): 
       description: report.description,
       images: report.images ? JSON.parse(report.images) : [],
       status: report.status,
-      createdAt: report.created_at
+      createdAt: report.created_at,
+      type: 'sighted'
     }));
 
     res.json({ reports });
@@ -257,11 +264,65 @@ const getUserSightedReports = async (req: AuthenticatedRequest, res: Response): 
   }
 };
 
+const getUserReportsByUsername = async (req: Request, res: Response): Promise<void> => {
+  const { username } = req.params;
+
+  try {
+    const pool = await getDatabasePool();
+
+    // Get user ID from username
+    const userResult = await pool.request()
+      .input('username', sql.VarChar, username)
+      .query('SELECT id_user FROM Users WHERE email LIKE @username + \'%\'');
+    
+    if (userResult.recordset.length === 0) {
+      res.status(404).json({ error: 'Usuario no encontrado' });
+      return;
+    }
+
+    const userId = userResult.recordset[0].id_user;
+
+    // Get all reports for this user
+    const reportsResult = await pool.request()
+      .input('userId', sql.Int, userId)
+      .query(`
+        SELECT r.*, p.nom as pet_name, p.raza as pet_breed
+        FROM Reports r
+        LEFT JOIN Perro p ON r.pet_id = p.id
+        WHERE r.user_id = @userId AND r.status = 'active'
+        ORDER BY r.created_at DESC
+      `);
+
+    const reports = reportsResult.recordset.map((report: any) => ({
+      id: report.id.toString(),
+      title: report.is_own_pet 
+        ? `${report.pet_name || report.pet_type} perdido - ${report.location}`
+        : `${report.pet_type} avistado - ${report.location}`,
+      date: report.date,
+      location: report.location,
+      description: report.description,
+      images: report.images ? JSON.parse(report.images) : [],
+      status: report.status,
+      type: report.type,
+      isOwnPet: report.is_own_pet,
+      petName: report.pet_name,
+      petBreed: report.pet_breed,
+      createdAt: report.created_at
+    }));
+
+    res.json({ reports });
+
+  } catch (err: any) {
+    console.error('Error fetching user reports:', err);
+    res.status(500).json({ error: err.message || 'Error interno del servidor' });
+  }
+};
+
 const getReport = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const { reportId } = req.params;
 
   try {
-    await poolConnect;
+    const pool = await getDatabasePool();
 
     const result = await pool.request()
       .input('reportId', sql.Int, reportId)
@@ -315,7 +376,7 @@ const updateReport = async (req: AuthenticatedRequest, res: Response): Promise<v
   }
 
   try {
-    await poolConnect;
+    const pool = await getDatabasePool();
 
     // Verify report belongs to user
     const userResult = await pool.request()
@@ -381,7 +442,7 @@ const deleteReport = async (req: AuthenticatedRequest, res: Response): Promise<v
   }
 
   try {
-    await poolConnect;
+    const pool = await getDatabasePool();
 
     // Get user ID and verify report ownership
     const userResult = await pool.request()
@@ -424,7 +485,7 @@ const markPetAsReturned = async (req: AuthenticatedRequest, res: Response): Prom
   }
 
   try {
-    await poolConnect;
+    const pool = await getDatabasePool();
 
     const userResult = await pool.request()
       .input('email', sql.VarChar, userEmail)
@@ -471,7 +532,7 @@ const addComment = async (req: AuthenticatedRequest, res: Response): Promise<voi
   }
 
   try {
-    await poolConnect;
+    const pool = await getDatabasePool();
 
     const userResult = await pool.request()
       .input('email', sql.VarChar, userEmail)
@@ -512,7 +573,7 @@ const getComments = async (req: AuthenticatedRequest, res: Response): Promise<vo
   const { reportId } = req.params;
 
   try {
-    await poolConnect;
+    const pool = await getDatabasePool();
 
     const result = await pool.request()
       .input('reportId', sql.Int, reportId)
@@ -524,7 +585,7 @@ const getComments = async (req: AuthenticatedRequest, res: Response): Promise<vo
         ORDER BY c.created_at ASC
       `);
 
-    const comments = result.recordset.map(comment => ({
+    const comments = result.recordset.map((comment: any) => ({
       id: comment.id.toString(),
       user: comment.user_email.split('@')[0],
       userAvatar: 'https://images.pexels.com/photos/220453/pexels-photo-220453.jpeg',
@@ -551,7 +612,7 @@ const pinComment = async (req: AuthenticatedRequest, res: Response): Promise<voi
   }
 
   try {
-    await poolConnect;
+    const pool = await getDatabasePool();
 
     // Toggle pin status
     await pool.request()
@@ -576,6 +637,7 @@ export default {
   getUserReports, 
   getUserMissingReports, 
   getUserSightedReports, 
+  getUserReportsByUsername,
   getReport, 
   updateReport, 
   deleteReport, 

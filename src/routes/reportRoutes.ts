@@ -14,6 +14,7 @@ router.get('/', reportController.getAllReports);
 router.get('/user', reportController.getUserReports);
 router.get('/missing/user', reportController.getUserMissingReports);
 router.get('/sighted/user', reportController.getUserSightedReports);
+router.get('/user/:username', reportController.getUserReportsByUsername);
 router.get('/:reportId', reportController.getReport);
 router.put('/:reportId', reportController.updateReport);
 router.delete('/:reportId', reportController.deleteReport);

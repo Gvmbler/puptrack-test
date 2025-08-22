@@ -92,6 +92,7 @@ const ReportMissingPet = () => {
   const [location, setLocation] = useState('');
   const [description, setDescription] = useState('');
   const [mediaFiles, setMediaFiles] = useState<any[]>([]);
+  const [isPetOwner, setIsPetOwner] = useState(true); // Default to true for missing pet reports
 
   const calculateAge = (birthday: string): string => {
     if (!birthday) return 'N/A';
@@ -221,7 +222,7 @@ const ReportMissingPet = () => {
     }
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     // Validate required fields
     if (!tipo) {
       Alert.alert('Error', 'Por favor selecciona el tipo de mascota');
@@ -240,17 +241,41 @@ const ReportMissingPet = () => {
       return;
     }
 
-    // Here you would typically send the report to your backend
-    Alert.alert(
-      'Reporte enviado',
-      'Tu reporte de mascota perdida ha sido publicado exitosamente.',
-      [
-        {
-          text: 'OK',
-          onPress: () => router.push('./tabs/user')
-        }
-      ]
-    );
+    // Prepare report data payload
+    const reportData = {
+      type: 'missing',
+      petType: tipo,
+      date: format(date, 'yyyy-MM-dd'),
+      location: location.trim(),
+      description: description.trim(),
+      images: mediaFiles.map(file => file.uri),
+      status: 'active',
+      petId: selectedPet ? parseInt(selectedPet.id) : null,
+      isPetOwner: isPetOwner,
+    };
+
+    try {
+      const response = await apiClient.createMissingPetReport(reportData);
+      const reportId = response.data?.reportId;
+
+      if (response.success && reportId) {
+        Alert.alert(
+          'Reporte enviado',
+          'Tu reporte de mascota perdida ha sido publicado exitosamente.',
+          [
+            {
+              text: 'OK',
+              onPress: () => router.push(`/report/${reportId}`)
+            }
+          ]
+        );
+      } else {
+        Alert.alert('Error', response.error || 'Error al enviar el reporte');
+      }
+    } catch (error) {
+      console.error('Error submitting report:', error);
+      Alert.alert('Error', 'Hubo un problema al enviar el reporte');
+    }
   };
 
   if (currentStep === 'selection') {
@@ -478,8 +503,6 @@ const ReportMissingPet = () => {
     </ScrollView>
   );
 };
-
-export default ReportMissingPet;
 
 const styles = StyleSheet.create({
   scrollContainer: {
@@ -813,3 +836,5 @@ const styles = StyleSheet.create({
     color: '#6A0DAD',
   },
 });
+
+export default ReportMissingPet;

@@ -1,7 +1,17 @@
 import { AuthStorage } from './authStorage';
 
-// Use relative URLs for API routes in Expo Router
-const API_BASE_URL = `http://${process.env.EXPO_PUBLIC_API_SERVER_IP || '192.168.1.44'}:3000/api`;
+// Get API base URL from environment or use fallback
+const getApiBaseUrl = (): string => {
+  // Use the IP from .env or fallback to localhost
+  const serverIp = process.env.EXPO_PUBLIC_API_SERVER_IP || '192.168.1.44';
+  const port = process.env.EXPO_PUBLIC_API_PORT || '3000';
+  
+  // Always use the IP for consistency across environments
+  return `http://${serverIp}:${port}/api`;
+};
+
+const API_BASE_URL = getApiBaseUrl();
+
 interface ApiResponse<T = any> {
   success: boolean;
   data?: T;
@@ -75,57 +85,124 @@ class ApiClient {
 
   async post<T = any>(endpoint: string, body: any): Promise<ApiResponse<T>> {
     try {
-      console.log(`Making POST request to: ${API_BASE_URL}${endpoint}`);
+      const url = `${API_BASE_URL}${endpoint}`;
+      console.log(`Making POST request to: ${url}`);
+      
       const headers = await this.getAuthHeaders();
-      const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      
+      // Add timeout for mobile devices
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout
+      
+      const response = await fetch(url, {
         method: 'POST',
         headers,
         body: JSON.stringify(body),
+        signal: controller.signal,
       });
-
+      
+      clearTimeout(timeoutId);
+      
+      console.log(`Response status: ${response.status}`);
       return this.handleResponse<T>(response);
-    } catch (error) {
+    } catch (error: any) {
       console.error('POST request error:', error);
+      console.error('Request URL:', URL);
+      console.error('Error details:', {
+        name: error.name,
+        message: error.message,
+        stack: error.stack
+      });
+      
+      if (error.name === 'AbortError') {
+        return {
+          success: false,
+          error: 'La solicitud tardó demasiado tiempo. Verifica tu conexión.'
+        };
+      }
+      
+      if (error.message && error.message.includes('Network request failed')) {
+        return {
+          success: false,
+          error: 'No se puede conectar al servidor. Verifica que estés en la misma red WiFi y que el servidor esté ejecutándose.'
+        };
+      }
+      
       return {
         success: false,
-        error: 'Error de red. Intenta nuevamente.'
+        error: `Error de red: ${error.message || 'Intenta nuevamente.'}`
       };
     }
   }
 
   async get<T = any>(endpoint: string): Promise<ApiResponse<T>> {
     try {
-      console.log(`Making GET request to: ${API_BASE_URL}${endpoint}`);
+      const url = `${API_BASE_URL}${endpoint}`;
+      console.log(`Making GET request to: ${url}`);
+      
       const headers = await this.getAuthHeaders();
-      const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      
+      // Add timeout for mobile devices
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout
+      
+      const response = await fetch(url, {
         method: 'GET',
         headers,
+        signal: controller.signal,
       });
-
+      
+      clearTimeout(timeoutId);
+      
       console.log(`Response status: ${response.status}`);
       return this.handleResponse<T>(response);
-    } catch (error) {
+    } catch (error: any) {
       console.error('GET request error:', error);
+      
+      if (error.name === 'AbortError') {
+        return {
+          success: false,
+          error: 'La solicitud tardó demasiado tiempo. Verifica tu conexión.'
+        };
+      }
+      
       return {
         success: false,
-        error: `Error de red: ${error instanceof Error ? error.message : 'Intenta nuevamente.'}`
+        error: `Error de red: ${error.message || 'Intenta nuevamente.'}`
       };
     }
   }
 
   async put<T = any>(endpoint: string, body: any): Promise<ApiResponse<T>> {
     try {
-      console.log(`Making PUT request to: ${API_BASE_URL}${endpoint}`);
+      const url = `${API_BASE_URL}${endpoint}`;
+      console.log(`Making PUT request to: ${url}`);
+      
       const headers = await this.getAuthHeaders();
-      const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000);
+      
+      const response = await fetch(url, {
         method: 'PUT',
         headers,
         body: JSON.stringify(body),
+        signal: controller.signal,
       });
-
+      
+      clearTimeout(timeoutId);
+      
       return this.handleResponse<T>(response);
-    } catch (error) {
+    } catch (error: any) {
       console.error('PUT request error:', error);
+      
+      if (error.name === 'AbortError') {
+        return {
+          success: false,
+          error: 'La solicitud tardó demasiado tiempo. Verifica tu conexión.'
+        };
+      }
+      
       return {
         success: false,
         error: 'Error de red. Intenta nuevamente.'
@@ -135,16 +212,33 @@ class ApiClient {
 
   async delete<T = any>(endpoint: string): Promise<ApiResponse<T>> {
     try {
-      console.log(`Making DELETE request to: ${API_BASE_URL}${endpoint}`);
+      const url = `${API_BASE_URL}${endpoint}`;
+      console.log(`Making DELETE request to: ${url}`);
+      
       const headers = await this.getAuthHeaders();
-      const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000);
+      
+      const response = await fetch(url, {
         method: 'DELETE',
         headers,
+        signal: controller.signal,
       });
-
+      
+      clearTimeout(timeoutId);
+      
       return this.handleResponse<T>(response);
-    } catch (error) {
+    } catch (error: any) {
       console.error('DELETE request error:', error);
+      
+      if (error.name === 'AbortError') {
+        return {
+          success: false,
+          error: 'La solicitud tardó demasiado tiempo. Verifica tu conexión.'
+        };
+      }
+      
       return {
         success: false,
         error: 'Error de red. Intenta nuevamente.'
@@ -154,16 +248,24 @@ class ApiClient {
 
   // Authentication specific methods
   async login(credentials: { email?: string; phone?: string; password: string }): Promise<ApiResponse<{ token: string }>> {
-    const response = await this.post<{ token: string }>('/auth/login', credentials);
-    
-    if (response.success && response.data?.token) {
-      await AuthStorage.setToken(response.data.token);
-      if (credentials.email) {
-        await AuthStorage.setUserEmail(credentials.email);
+    try {
+      const response = await this.post<{ token: string }>('/auth/login', credentials);
+      
+      if (response.success && response.data?.token) {
+        await AuthStorage.setToken(response.data.token);
+        if (credentials.email) {
+          await AuthStorage.setUserEmail(credentials.email);
+        }
       }
+      
+      return response;
+    } catch (error: any) {
+      console.error('Login error:', error);
+      return {
+        success: false,
+        error: 'Error al iniciar sesión. Verifica tus credenciales y conexión.'
+      };
     }
-    
-    return response;
   }
 
   async register(userData: { email?: string; phone?: string; password: string }): Promise<ApiResponse<{ token: string }>> {
@@ -250,14 +352,22 @@ class ApiClient {
   // Debug method to test connection
   async testConnection(): Promise<ApiResponse> {
     try {
-      console.log(`Testing connection to: ${API_BASE_URL}/health`);
-      const response = await fetch(`${API_BASE_URL}/health`, {
+      const url = `${API_BASE_URL}/health`;
+      console.log(`Testing connection to: ${url}`);
+      
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout for health check
+      
+      const response = await fetch(url, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
         },
+        signal: controller.signal,
       });
-
+      
+      clearTimeout(timeoutId);
+      
       console.log(`Health check response status: ${response.status}`);
       const data = await response.json();
       console.log('Health check response:', data);
@@ -267,13 +377,26 @@ class ApiClient {
         data: data,
         error: response.ok ? undefined : 'Server not responding'
       };
-    } catch (error) {
+    } catch (error: any) {
       console.error('Connection test error:', error);
+      
+      if (error.name === 'AbortError') {
+        return {
+          success: false,
+          error: 'Connection timeout - server may not be reachable'
+        };
+      }
+      
       return {
         success: false,
-        error: `Connection failed: ${error instanceof Error ? error.message : 'Unknown error'}`
+        error: `Connection failed: ${error.message || 'Unknown error'}`
       };
     }
+  }
+
+  // Method to update API URL dynamically
+  setApiUrl(newUrl: string): void {
+    (this as any).API_BASE_URL = newUrl;
   }
 }
 

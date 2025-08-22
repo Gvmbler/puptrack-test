@@ -28,71 +28,102 @@ import {
 } from 'react-native-gesture-handler';
 import { useAuth } from '../contexts/AuthContext';
 import { apiClient } from '../src/Utils/apiClient';
+
+interface Comment {
+    id: string;
+    user: string;
+    userAvatar: string;
+    comment: string;
+    time: string;
+    isPinned: boolean;
+    timestamp: Date;
+}
+
+interface ReportData {
+    id: string;
+    user: string;
+    userAvatar: string;
+    timePublication: string;
+    date: string;
+    address: string;
+    description: string;
+    type: 'perdido' | 'avistado';
+    images: string[];
+}
+
 const { width } = Dimensions.get('window');
 
-// Sample data - in a real app, this would come from the API
-const sampleComments = [
-    {
-        id: '1',
-        user: 'martu_12',
-        userAvatar: 'https://images.pexels.com/photos/774909/pexels-photo-774909.jpeg',
-        comment: '¡Lo vi cerca de la plaza!',
-        time: '2 horas',
-        isPinned: true,
-        timestamp: new Date(Date.now() - 2 * 60 * 60 * 1000),
-    },
-    {
-        id: '2',
-        user: 'juan_perez',
-        userAvatar: 'https://images.pexels.com/photos/91227/pexels-photo-91227.jpeg',
-        comment: 'Parece estar en buen estado',
-        time: '1 día',
-        isPinned: false,
-        timestamp: new Date(Date.now() - 24 * 60 * 60 * 1000),
-    },
-];
-
 const Report = () => {
+    // All hooks must be called at the top level, before any conditional logic
     const router = useRouter();
     const params = useLocalSearchParams();
     const { user } = useAuth();
-    const flatListRef = useRef<FlatList>(null);
+    const flatListRef = useRef<FlatList<{ id: string; uri: string }> | null>(null);
     const scrollX = useRef(new RNAnimated.Value(0)).current;
-    const [currentIndex, setCurrentIndex] = useState(1);
-    const [comments, setComments] = useState(sampleComments);
-    const [newComment, setNewComment] = useState('');
-    const [isCommentsModalVisible, setCommentsModalVisible] = useState(false);
-    const [isBookmarked, setIsBookmarked] = useState(false);
-    const [optionsModalVisible, setOptionsModalVisible] = useState(false);
-    const [deleteConfirmVisible, setDeleteConfirmVisible] = useState(false);
-    const [returnedConfirmVisible, setReturnedConfirmVisible] = useState(false);
+    const [currentIndex, setCurrentIndex] = useState<number>(1);
+    const [comments, setComments] = useState<Comment[]>([]);
+    const [newComment, setNewComment] = useState<string>('');
+    const [isCommentsModalVisible, setCommentsModalVisible] = useState<boolean>(false);
+    const [isBookmarked, setIsBookmarked] = useState<boolean>(false);
+    const [optionsModalVisible, setOptionsModalVisible] = useState<boolean>(false);
+    const [deleteConfirmVisible, setDeleteConfirmVisible] = useState<boolean>(false);
+    const [returnedConfirmVisible, setReturnedConfirmVisible] = useState<boolean>(false);
     const inputRef = useRef<TextInput>(null);
 
-    // Report data - in a real app, this would be fetched from API
-    const reportData = {
-        user: params.user || 'luca.f',
-        userAvatar: 'https://images.pexels.com/photos/220453/pexels-photo-220453.jpeg',
-        timePublication: '• 18 h',
-        date: params.date || '02/12/2024',
-        address: params.address || 'Av. Santa Fe 1234, Palermo',
-        type: params.type || 'perdido',
-        description: params.description || 'Descripción del reporte de la mascota.',
-        images: [
-            'https://images.pexels.com/photos/1108099/pexels-photo-1108099.jpeg',
-            'https://images.pexels.com/photos/2607544/pexels-photo-2607544.jpeg',
-            'https://images.pexels.com/photos/1805164/pexels-photo-1805164.jpeg',
-            'https://images.pexels.com/photos/1629781/pexels-photo-1629781.jpeg',
-        ]
-    };
+    const [reportData, setReportData] = useState<ReportData | null>(null);
+    const [loading, setLoading] = useState<boolean>(true);
 
-    const baseImages = reportData.images.map((uri, index) => ({ id: index.toString(), uri }));
-    const images = [
-        baseImages[baseImages.length - 1],
-        ...baseImages,
-        baseImages[0],
-    ];
+    const translateY = useSharedValue(0);
+    const modalStyle = useAnimatedStyle(() => ({
+        transform: [{ translateY: translateY.value }],
+    }));
 
+    // All useEffect hooks must be at the top level
+    useEffect(() => {
+        const fetchReport = async () => {
+            if (!params.id) {
+                Alert.alert('Error', 'No report ID provided');
+                router.back();
+                return;
+            }
+            setLoading(true);
+            try {
+                const response = await apiClient.getReport(params.id as any);
+                if (response.success) {
+                    setReportData(response.data);
+                } else {
+                    Alert.alert('Error', response.error || 'Failed to load report');
+                    router.back();
+                }
+            } catch (error) {
+                Alert.alert('Error', 'Failed to load report');
+                router.back();
+            } finally {
+                setLoading(false);
+            }
+        };
+        fetchReport();
+    }, [params.id]);
+
+    useEffect(() => {
+        if (isCommentsModalVisible) {
+            setTimeout(() => {
+                inputRef.current?.focus();
+            }, 300);
+        }
+    }, [isCommentsModalVisible]);
+
+    // All functions must be defined at the top level
     const handleMomentumEnd = (event: any) => {
+        if (!reportData) return;
+        
+        const baseImages = reportData.images.map((uri, index) => ({ id: index.toString(), uri }));
+        const images = [
+            baseImages[baseImages.length - 1],
+            ...baseImages,
+            baseImages[0],
+        ];
+        
         const offset = event.nativeEvent.contentOffset.x;
         const width = Dimensions.get('window').width * 0.9;
         let index = Math.round(offset / width);
@@ -109,6 +140,9 @@ const Report = () => {
     };
 
     const scrollToIndex = (index: number) => {
+        if (!reportData) return;
+        
+        const baseImages = reportData.images.map((uri, i) => ({ id: i.toString(), uri }));
         flatListRef.current?.scrollToIndex({ index: index + 1, animated: true });
         setCurrentIndex(index + 1);
     };
@@ -155,18 +189,6 @@ const Report = () => {
         }
     };
 
-    const pinnedComments = comments.filter(c => c.isPinned);
-    const regularComments = comments.filter(c => !c.isPinned);
-    const sortedComments = [
-        ...pinnedComments,
-        ...regularComments.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime()),
-    ];
-
-    const translateY = useSharedValue(0);
-    const modalStyle = useAnimatedStyle(() => ({
-        transform: [{ translateY: translateY.value }],
-    }));
-
     const closeModal = () => {
         setCommentsModalVisible(false);
         translateY.value = 0;
@@ -195,15 +217,36 @@ const Report = () => {
         router.push(`/profile/${username}`);
     };
 
-    useEffect(() => {
-        if (isCommentsModalVisible) {
-            setTimeout(() => {
-                inputRef.current?.focus();
-            }, 300);
-        }
-    }, [isCommentsModalVisible]);
+    // Derived values that depend on state
+    const pinnedComments = comments.filter(c => c.isPinned);
+    const regularComments = comments.filter(c => !c.isPinned);
+    const sortedComments = [
+        ...pinnedComments,
+        ...regularComments.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime()),
+    ];
 
-    const isOwner = user?.email?.split('@')[0] === reportData.user;
+    const isOwner = user?.email?.split('@')[0] === reportData?.user;
+
+    // Conditional rendering must happen after all hooks
+    if (loading) {
+        return (
+            <View style={[styles.scrollContainer, { justifyContent: 'center', alignItems: 'center' }]}>
+                <Text>Cargando reporte...</Text>
+            </View>
+        );
+    }
+
+    if (!reportData) {
+        return null;
+    }
+
+    // Now we can safely use reportData
+    const baseImages = reportData.images.map((uri, index) => ({ id: index.toString(), uri }));
+    const images = [
+        baseImages[baseImages.length - 1],
+        ...baseImages,
+        baseImages[0],
+    ];
 
     return (
         <View style={styles.scrollContainer}>

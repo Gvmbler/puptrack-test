@@ -1,112 +1,114 @@
+import { sql, pool, poolConnect } from '../../src/db';
+
 export async function POST(request: Request) {
-    try {
-      console.log('esta entrando al reports')
-      const body = await request.json();
-      console.log('Creating missing pet report:', body);
-  
-      // Validate required fields
-      const { type, petType, date, location, description, images, status } = body;
-      
-      if (!type || !date || !location || !description || !images || images.length === 0) {
-        return new Response(JSON.stringify({
-          success: false,
-          error: 'Missing required fields'
-        }), {
-          status: 400,
-          headers: { 'Content-Type': 'application/json' }
-        });
-      }
-  
-      // Simulate creating a report (in a real app, this would save to database)
-      const reportId = Date.now().toString();
-      
-      const reportData = {
-        id: reportId,
-        ...body,
-        createdAt: new Date().toISOString(),
-        userId: 'current-user', // In real app, get from auth token
-        comments: [],
-        isBookmarked: false
-      };
-  
-      console.log('Created report:', reportData);
-  
-      return new Response(JSON.stringify({
-        success: true,
-        data: {
-          reportId: reportId,
-          report: reportData
-        },
-        message: 'Report created successfully'
-      }), {
-        status: 201,
-        headers: { 'Content-Type': 'application/json' }
-      });
-  
-    } catch (error) {
-      console.error('Error creating report:', error);
+  try {
+    const body = await request.json();
+
+    // Extract user email from headers (simulate auth)
+    const userEmail = request.headers.get('x-user-email');
+    if (!userEmail) {
       return new Response(JSON.stringify({
         success: false,
-        error: 'Internal server error'
+        error: 'User not authenticated'
       }), {
-        status: 500,
+        status: 401,
         headers: { 'Content-Type': 'application/json' }
       });
     }
-  }
-  
-  export async function GET(request: Request) {
-    try {
-      const url = new URL(request.url);
-      const reportId = url.searchParams.get('id');
-  
-      if (reportId) {
-        // Get specific report
-        const reportData = {
-          id: reportId,
-          user: 'luca.f',
-          userAvatar: 'https://images.pexels.com/photos/220453/pexels-photo-220453.jpeg',
-          timePublication: '• 18 h',
-          date: '02/12/2024',
-          address: 'Av. Santa Fe 1234, Palermo',
-          type: 'perdido',
-          description: 'Descripción del reporte de la mascota.',
-          images: [
-            'https://images.pexels.com/photos/1108099/pexels-photo-1108099.jpeg',
-            'https://images.pexels.com/photos/2607544/pexels-photo-2607544.jpeg',
-            'https://images.pexels.com/photos/1805164/pexels-photo-1805164.jpeg',
-            'https://images.pexels.com/photos/1629781/pexels-photo-1629781.jpeg',
-          ]
-        };
-  
-        return new Response(JSON.stringify({
-          success: true,
-          data: reportData
-        }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' }
-        });
-      }
-  
-      // Get all reports
-      return new Response(JSON.stringify({
-        success: true,
-        data: {
-          reports: []
-        }
-      }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' }
-      });
-  
-    } catch (error) {
-      console.error('Error fetching reports:', error);
+
+    const { petId, type, petType, date, location, description, images, status = 'active' } = body;
+
+    if (!type || !date || !location || !description || !images || images.length === 0) {
       return new Response(JSON.stringify({
         success: false,
-        error: 'Internal server error'
+        error: 'Missing required fields'
       }), {
-        status: 500,
+        status: 400,
         headers: { 'Content-Type': 'application/json' }
       });
     }
+
+    await poolConnect;
+
+    // Get user ID from email
+    const userResult = await pool.request()
+      .input('email', sql.VarChar, userEmail)
+      .query('SELECT id_user FROM Users WHERE email = @email');
+
+    if (userResult.recordset.length === 0) {
+      return new Response(JSON.stringify({
+        success: false,
+        error: 'User not found'
+      }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    const userId = userResult.recordset[0].id_user;
+
+    // Insert report into database
+    const result = await pool.request()
+      .input('petId', sql.Int, petId || null)
+      .input('type', sql.VarChar, type)
+      .input('petType', sql.VarChar, petType)
+      .input('date', sql.VarChar, date)
+      .input('location', sql.VarChar, location)
+      .input('description', sql.VarChar, description)
+      .input('images', sql.VarChar, JSON.stringify(images))
+      .input('status', sql.VarChar, status)
+      .input('userId', sql.Int, userId)
+      .query(`
+        INSERT INTO Reports (pet_id, type, pet_type, date, location, description, images, status, user_id, created_at)
+        OUTPUT INSERTED.id
+        VALUES (@petId, @type, @petType, @date, @location, @description, @images, @status, @userId, GETDATE())
+      `);
+
+    const reportId = result.recordset[0].id;
+
+    return new Response(JSON.stringify({
+      success: true,
+      data: {
+        reportId: reportId.toString()
+      },
+      message: 'Report created successfully'
+    }), {
+      status: 201,
+      headers: { 'Content-Type': 'application/json' }
+    });
+
+  } catch (error) {
+    console.error('Error creating report:', error);
+    return new Response(JSON.stringify({
+      success: false,
+      error: 'Internal server error'
+    }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' }
+    });
   }
+}
+
+export async function GET(request: Request) {
+  try {
+    // For now, return empty list or implement fetching all reports if needed
+    return new Response(JSON.stringify({
+      success: true,
+      data: {
+        reports: []
+      }
+    }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  } catch (error) {
+    console.error('Error fetching reports:', error);
+    return new Response(JSON.stringify({
+      success: false,
+      error: 'Internal server error'
+    }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+}

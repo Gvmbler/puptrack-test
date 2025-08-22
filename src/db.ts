@@ -1,6 +1,7 @@
 import sql from 'mssql';
+import { setupDatabaseSchema } from './database/setupSchema.js';
 
-// Database configuration
+// Database configuration with enhanced error handling
 const config: sql.config = {
   user: process.env.DB_USER || 'sa',
   password: process.env.DB_PASSWORD || 'Gambler1337!',
@@ -8,8 +9,8 @@ const config: sql.config = {
   port: 1433,
   database: process.env.DB_NAME || 'Puptrack',
   options: {
-    encrypt: process.env.NODE_ENV === 'production', // Use encryption in production
-    trustServerCertificate: true, // For local development
+    encrypt: process.env.NODE_ENV === 'production',
+    trustServerCertificate: true,
     enableArithAbort: true,
   },
   pool: {
@@ -21,128 +22,90 @@ const config: sql.config = {
   requestTimeout: 30000,
 };
 
-// Create connection pool
-const pool = new sql.ConnectionPool(config);
+// Create connection pool with retry logic
+let pool: sql.ConnectionPool | null = null;
+let poolConnect: Promise<void> | null = null;
 
-// Connect to database
-const poolConnect = pool.connect()
-  .then(() => {
-    console.log('Connected to SQL Server database');
-    return checkAndFixSchema();
-  })
-  .catch((err) => {
-    console.error('Database connection failed:', err);
-    process.exit(1);
-  });
-
-// Function to check and fix database schema
-async function checkAndFixSchema() {
+async function createConnectionPool() {
   try {
-    // Check if imagen column exists and its type
-    const result = await pool.request().query(`
-      SELECT 
-        COLUMN_NAME,
-        IS_NULLABLE,
-        DATA_TYPE,
-        CHARACTER_MAXIMUM_LENGTH
-      FROM INFORMATION_SCHEMA.COLUMNS 
-      WHERE TABLE_NAME = 'Perro' AND COLUMN_NAME = 'imagen'
-    `);
-
-    if (result.recordset.length > 0) {
-      const imagenColumn = result.recordset[0];
-      console.log('Current imagen column config:', imagenColumn);
-      
-      // If imagen column is VARBINARY, change it to VARCHAR for storing URLs
-      if (imagenColumn.DATA_TYPE === 'varbinary') {
-        console.log('Converting imagen column from VARBINARY to VARCHAR for URL storage...');
-        await pool.request().query(`
-          ALTER TABLE Perro ALTER COLUMN imagen VARCHAR(500) NULL
-        `);
-        console.log('imagen column updated to VARCHAR(500) for URL storage');
-      } else if (imagenColumn.DATA_TYPE === 'varchar' || imagenColumn.DATA_TYPE === 'nvarchar') {
-        console.log('imagen column already configured for URL storage');
-      }
-    } else {
-      console.log('imagen column does not exist, creating it for URL storage...');
-      await pool.request().query(`
-        ALTER TABLE Perro ADD imagen VARCHAR(500) NULL
-      `);
-      console.log('imagen column created for URL storage');
-    }
-
-    // Verify all required columns exist
-    const columnsResult = await pool.request().query(`
-      SELECT COLUMN_NAME 
-      FROM INFORMATION_SCHEMA.COLUMNS 
-      WHERE TABLE_NAME = 'Perro'
-    `);
+    console.log('Creating database connection pool...');
     
-    const existingColumns = columnsResult.recordset.map(row => row.COLUMN_NAME);
-    const requiredColumns = ['nom', 'gender', 'birthday', 'raza', 'conditions', 'contacts', 'cardColor', 'imagen', 'id_user'];
+    pool = new sql.ConnectionPool(config);
     
-    for (const column of requiredColumns) {
-      if (!existingColumns.includes(column)) {
-        console.log(`Missing column ${column}, adding it...`);
-        
-        let columnDef = '';
-        switch (column) {
-          case 'nom':
-            columnDef = 'nom NVARCHAR(255) NOT NULL DEFAULT \'Unknown\'';
-            break;
-          case 'gender':
-            columnDef = 'gender NVARCHAR(10) NULL';
-            break;
-          case 'birthday':
-            columnDef = 'birthday NVARCHAR(20) NULL';
-            break;
-          case 'raza':
-            columnDef = 'raza NVARCHAR(255) NULL';
-            break;
-          case 'conditions':
-            columnDef = 'conditions NVARCHAR(1000) NULL';
-            break;
-          case 'contacts':
-            columnDef = 'contacts NVARCHAR(500) NULL';
-            break;
-          case 'cardColor':
-            columnDef = 'cardColor NVARCHAR(10) NULL';
-            break;
-          case 'imagen':
-            columnDef = 'imagen VARCHAR(500) NULL';
-            break;
-          case 'id_user':
-            columnDef = 'id_user INT NOT NULL DEFAULT 1';
-            break;
-        }
-        
-        await pool.request().query(`ALTER TABLE Perro ADD ${columnDef}`);
-        console.log(`Added column ${column}`);
-      }
-    }
-
-    console.log('Database schema verification completed');
-  } catch (error) {
-    console.error('Error checking/fixing database schema:', error);
+    // Add connection event listeners
+    pool.on('connect', () => {
+      console.log('Database connection established');
+    });
+    
+    pool.on('error', (err) => {
+      console.error('Database pool error:', err);
+    });
+    
+    pool.on('close', () => {
+      console.log('Database connection closed');
+    });
+    
+    // Connect to database
+    await pool.connect();
+    console.log('Connected to SQL Server database');
+    
+    // Setup database schema
+    await setupDatabaseSchema();
+    
+  } catch (err) {
+    console.error('Database connection failed:', err);
+    throw err;
   }
 }
 
-// Handle pool errors
-pool.on('error', (err) => {
-  console.error('Database pool error:', err);
-});
+// Initialize connection with retry logic
+async function initializeDatabase() {
+  const maxRetries = 3;
+  let retryCount = 0;
+  
+  while (retryCount < maxRetries) {
+    try {
+      await createConnectionPool();
+      return;
+    } catch (err) {
+      retryCount++;
+      console.error(`Database connection attempt ${retryCount} failed:`, err);
+      
+      if (retryCount < maxRetries) {
+        console.log(`Retrying in 2 seconds... (${retryCount}/${maxRetries})`);
+        await new Promise(resolve => setTimeout(resolve, 2000));
+      } else {
+        console.error('All database connection attempts failed');
+        throw err;
+      }
+    }
+  }
+}
+
+// Get database pool with initialization
+async function getDatabasePool() {
+  if (!pool) {
+    await initializeDatabase();
+  }
+  return pool!;
+}
 
 // Graceful shutdown
 process.on('SIGINT', async () => {
   console.log('Closing database connection...');
-  await pool.close();
+  if (pool) {
+    await pool.close();
+  }
   process.exit(0);
 });
 
 process.on('SIGTERM', async () => {
   console.log('Closing database connection...');
-  await pool.close();
+  if (pool) {
+    await pool.close();
+  }
   process.exit(0);
 });
 
-export { sql, pool, poolConnect };
+// Export functions
+export { sql, getDatabasePool, initializeDatabase };

@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { sql, pool, poolConnect } from '../db.js';
+import { sql, getDatabasePool } from '../db.js';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 
@@ -20,7 +20,7 @@ const register = async (req: Request, res: Response): Promise<void> => {
   }
 
   try {
-    await poolConnect;
+    const pool = await getDatabasePool();
 
     const existingUser = await pool.request()
       .input('email', sql.VarChar, userIdentifier)
@@ -65,7 +65,7 @@ const login = async (req: Request, res: Response): Promise<void> => {
   }
 
   try {
-    await poolConnect;
+    const pool = await getDatabasePool();
 
     const result = await pool.request()
       .input('email', sql.VarChar, userIdentifier)

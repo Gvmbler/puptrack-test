@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { sql, pool, poolConnect } from '../db.js';
+import { sql, getDatabasePool } from '../db.js';
 
 interface AuthenticatedRequest extends Request {
   user?: { email: string };
@@ -17,7 +17,7 @@ const createPet = async (req: AuthenticatedRequest, res: Response): Promise<void
   }
 
   try {
-    await poolConnect;
+    const pool = await getDatabasePool();
 
     // Get user ID from email
     const userResult = await pool.request()
@@ -85,7 +85,7 @@ const getUserPets = async (req: AuthenticatedRequest, res: Response): Promise<vo
   }
 
   try {
-    await poolConnect;
+    const pool = await getDatabasePool();
 
     // Get user ID from email
     const userResult = await pool.request()
@@ -109,7 +109,7 @@ const getUserPets = async (req: AuthenticatedRequest, res: Response): Promise<vo
         ORDER BY id DESC
       `);
 
-    const pets = petsResult.recordset.map(pet => ({
+    const pets = petsResult.recordset.map((pet: any) => ({
       id: pet.id,
       name: pet.nom,
       gender: pet.gender,
@@ -147,7 +147,7 @@ const updatePet = async (req: AuthenticatedRequest, res: Response): Promise<void
   }
 
   try {
-    await poolConnect;
+    const pool = await getDatabasePool();
 
     // Verify pet belongs to user
     const userResult = await pool.request()
@@ -218,7 +218,7 @@ const deletePet = async (req: AuthenticatedRequest, res: Response): Promise<void
   }
 
   try {
-    await poolConnect;
+    const pool = await getDatabasePool();
 
     // Get user ID and verify pet ownership
     const userResult = await pool.request()

@@ -14,12 +14,13 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <AuthProvider>
           <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="index" />
-            <Stack.Screen name="tabs" />
-            <Stack.Screen name="petregister" />
-            <Stack.Screen name="cardcreation" />
-            <Stack.Screen name="ReportMissingPet" />
-            <Stack.Screen name="+not-found" />
+          <Stack.Screen name="index" />
+          <Stack.Screen name="tabs" />
+          <Stack.Screen name="petregister" />
+          <Stack.Screen name="cardcreation" />
+          <Stack.Screen name="ReportMissingPet" />
+          <Stack.Screen name="Report" />
+          <Stack.Screen name="+not-found" />
           </Stack>
           <StatusBar style="auto" />
         </AuthProvider>
